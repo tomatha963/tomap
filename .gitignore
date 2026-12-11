@@ -5,3 +5,4 @@ dist/
 *.spec
 build.log
 Tomap.exe
+file_version_info.txt
