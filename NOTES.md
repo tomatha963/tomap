@@ -1,5 +1,4 @@
-Tomap 1.1.2 : la mise à jour automatique fonctionne enfin.
+Tomap 1.1.3 : le check-up fonctionne.
 
-- Corrige l'erreur « unsupported format character 'n' » qui empêchait les mises à jour depuis l'app
-- Exe construit avec un chargeur unique et des infos d'éditeur (moins de fausses alertes antivirus)
-- Nouvel onglet Check-up (depuis la 1.1.0) : trouve ce qui fait ramer le PC, avec enregistrement en direct
+- Corrige l'erreur « 'int' object does not support item assignment » au lancement du check-up
+- Rappel : onglet Check-up pour trouver ce qui fait ramer le PC, avec enregistrement en direct

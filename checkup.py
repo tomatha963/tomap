@@ -39,7 +39,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $out = $args[0]
-$R = [ordered]@{}
+$Rep = [ordered]@{}
 function Step($s) { [Console]::Out.WriteLine('STEP:' + $s); [Console]::Out.Flush() }
 function D($d) { if ($d) { try { return $d.ToString('o') } catch { return $null } } return $null }
 function S($v) { if ($null -eq $v) { return '' } return ("$v").Trim() }
@@ -47,40 +47,41 @@ function Grab([scriptblock]$b) { try { return (& $b) } catch { return $null } }
 function Xd($e) { $h = @{}; try { foreach ($d in ([xml]$e.ToXml()).Event.EventData.Data) { $h[$d.Name] = $d.'#text' } } catch {}; return $h }
 
 Step 'sys'
-$R.admin = Grab { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+$Rep.admin = Grab { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
 $os = Get-CimInstance Win32_OperatingSystem
-$R.os = [ordered]@{
+$Rep.os = [ordered]@{
   caption = (S $os.Caption); version = (S $os.Version); build = (S $os.BuildNumber); arch = (S $os.OSArchitecture)
   boot = (D $os.LastBootUpTime); install = (D $os.InstallDate)
   ram_total_kb = $os.TotalVisibleMemorySize; ram_free_kb = $os.FreePhysicalMemory
 }
-$R.cpu = @(Get-CimInstance Win32_Processor | ForEach-Object {
+$Rep.cpu = @(Get-CimInstance Win32_Processor | ForEach-Object {
   [ordered]@{ name = (S $_.Name); cores = $_.NumberOfCores; threads = $_.NumberOfLogicalProcessors; max_mhz = $_.MaxClockSpeed; cur_mhz = $_.CurrentClockSpeed; load = $_.LoadPercentage }
 })
 $bb = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
 $bios = Get-CimInstance Win32_BIOS | Select-Object -First 1
 $cs = Get-CimInstance Win32_ComputerSystem
-$R.board = [ordered]@{ maker = (S $bb.Manufacturer); model = (S $bb.Product); bios = (S $bios.SMBIOSBIOSVersion); bios_date = (D $bios.ReleaseDate); auto_pagefile = $cs.AutomaticManagedPagefile }
-$R.power = Grab { (powercfg /getactivescheme) -join ' ' }
-$R.fast_startup = Grab { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power').HiberbootEnabled }
-$R.reboot_pending = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
-$R.av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { [ordered]@{ name = (S $_.displayName); state = $_.productState } })
-$R.thermal = @(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature | ForEach-Object { [math]::Round($_.CurrentTemperature / 10 - 273.15, 1) })
+$Rep.board = [ordered]@{ maker = (S $bb.Manufacturer); model = (S $bb.Product); bios = (S $bios.SMBIOSBIOSVersion); bios_date = (D $bios.ReleaseDate); auto_pagefile = $cs.AutomaticManagedPagefile }
+$Rep.power = Grab { (powercfg /getactivescheme) -join ' ' }
+$Rep.fast_startup = Grab { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power').HiberbootEnabled }
+$Rep.reboot_pending = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
+$Rep.av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { [ordered]@{ name = (S $_.displayName); state = $_.productState } })
+$Rep.thermal = @(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature | ForEach-Object { [math]::Round($_.CurrentTemperature / 10 - 273.15, 1) })
 
 Step 'ram'
-$R.ram = @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object {
+$Rep.ram = @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object {
   [ordered]@{ cap = [int64]$_.Capacity; speed = $_.Speed; conf = $_.ConfiguredClockSpeed; slot = (S $_.DeviceLocator); bank = (S $_.BankLabel); maker = (S $_.Manufacturer); part = (S $_.PartNumber); type = $_.SMBIOSMemoryType }
 })
-$R.ram_slots = Grab { (Get-CimInstance Win32_PhysicalMemoryArray | Where-Object { $_.Use -eq 3 } | Measure-Object -Property MemoryDevices -Sum).Sum }
-$R.pagefile = @(Get-CimInstance Win32_PageFileUsage | ForEach-Object { [ordered]@{ name = (S $_.Name); alloc_mb = $_.AllocatedBaseSize; peak_mb = $_.PeakUsage; cur_mb = $_.CurrentUsage } })
+$Rep.ram_slots = Grab { (Get-CimInstance Win32_PhysicalMemoryArray | Where-Object { $_.Use -eq 3 } | Measure-Object -Property MemoryDevices -Sum).Sum }
+$Rep.pagefile = @(Get-CimInstance Win32_PageFileUsage | ForEach-Object { [ordered]@{ name = (S $_.Name); alloc_mb = $_.AllocatedBaseSize; peak_mb = $_.PeakUsage; cur_mb = $_.CurrentUsage } })
 
 Step 'disks'
 $sysLetter = $env:SystemDrive.TrimEnd(':')
-$sysDisk = Grab { [int](Get-Partition -DriveLetter $sysLetter | Get-Disk).Number }
+$sysDisk = Grab { (Get-Partition -DriveLetter $sysLetter | Get-Disk).Number }
+if ($null -eq $sysDisk) { $sysDisk = -1 }
 $dd = @(Get-CimInstance Win32_DiskDrive)
 $pd = @(Get-PhysicalDisk)
 if ($pd.Count -gt 0) {
-  $R.disks = @($pd | ForEach-Object {
+  $Rep.disks = @($pd | ForEach-Object {
     $p = $_; $id = [int]$p.DeviceId
     $rel = Grab { $p | Get-StorageReliabilityCounter }
     $letters = @(Grab { Get-Partition -DiskNumber $id | Where-Object { "$($_.DriveLetter)" -match '^[A-Za-z]$' } | ForEach-Object { "$($_.DriveLetter):" } })
@@ -88,23 +89,23 @@ if ($pd.Count -gt 0) {
     [ordered]@{ id = $id; name = (S $p.FriendlyName); media = (S $p.MediaType); bus = (S $p.BusType); size = [int64]$p.Size; health = (S $p.HealthStatus); op = (S $p.OperationalStatus); spindle = $p.SpindleSpeed; system = ($id -eq $sysDisk); letters = $letters; smart = (S $w.Status); temp = $rel.Temperature; temp_max = $rel.TemperatureMax; wear = $rel.Wear; read_err = $rel.ReadErrorsTotal; write_err = $rel.WriteErrorsTotal; hours = $rel.PowerOnHours }
   })
 } else {
-  $R.disks = @($dd | ForEach-Object { [ordered]@{ id = [int]$_.Index; name = (S $_.Model); media = ''; bus = (S $_.InterfaceType); size = [int64]$_.Size; health = ''; smart = (S $_.Status); system = ($_.Index -eq $sysDisk); letters = @() } })
+  $Rep.disks = @($dd | ForEach-Object { [ordered]@{ id = [int]$_.Index; name = (S $_.Model); media = ''; bus = (S $_.InterfaceType); size = [int64]$_.Size; health = ''; smart = (S $_.Status); system = ($_.Index -eq $sysDisk); letters = @() } })
 }
-$R.volumes = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { [ordered]@{ letter = (S $_.DeviceID); size = [int64]$_.Size; free = [int64]$_.FreeSpace; fs = (S $_.FileSystem); label = (S $_.VolumeName) } })
-$R.system_drive = $env:SystemDrive
+$Rep.volumes = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { [ordered]@{ letter = (S $_.DeviceID); size = [int64]$_.Size; free = [int64]$_.FreeSpace; fs = (S $_.FileSystem); label = (S $_.VolumeName) } })
+$Rep.system_drive = $env:SystemDrive
 
 Step 'gpu'
-$R.gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object {
+$Rep.gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object {
   [ordered]@{ name = (S $_.Name); driver = (S $_.DriverVersion); driver_date = (D $_.DriverDate); hres = $_.CurrentHorizontalResolution; vres = $_.CurrentVerticalResolution; hz = $_.CurrentRefreshRate; status = (S $_.Status); err = $_.ConfigManagerErrorCode }
 })
-$R.monitors = @(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorListedSupportedSourceModes | ForEach-Object {
+$Rep.monitors = @(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorListedSupportedSourceModes | ForEach-Object {
   $m = 0
-  foreach ($s in $_.MonitorSourceModes) { if ($s.VerticalRefreshRateDenominator) { $r = $s.VerticalRefreshRateNumerator / $s.VerticalRefreshRateDenominator; if ($r -gt $m) { $m = $r } } }
+  foreach ($s in $_.MonitorSourceModes) { if ($s.VerticalRefreshRateDenominator) { $hz = $s.VerticalRefreshRateNumerator / $s.VerticalRefreshRateDenominator; if ($hz -gt $m) { $m = $hz } } }
   [ordered]@{ inst = (S $_.InstanceName); max_hz = [math]::Round($m) }
 })
 
 Step 'devices'
-$R.bad_devices = @(Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode <> 0' | Select-Object -First 30 | ForEach-Object { [ordered]@{ name = (S $_.Name); code = $_.ConfigManagerErrorCode; cls = (S $_.PNPClass) } })
+$Rep.bad_devices = @(Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode <> 0' | Select-Object -First 30 | ForEach-Object { [ordered]@{ name = (S $_.Name); code = $_.ConfigManagerErrorCode; cls = (S $_.PNPClass) } })
 
 Step 'startup'
 $dis = @{}
@@ -112,7 +113,7 @@ foreach ($k in 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Startup
   $it = Get-Item $k
   if ($it) { foreach ($n in $it.GetValueNames()) { $v = $it.GetValue($n); if ($v -and ($v[0] -band 1)) { $dis[$n] = 1 } } }
 }
-$R.startup = @(Get-CimInstance Win32_StartupCommand | ForEach-Object {
+$Rep.startup = @(Get-CimInstance Win32_StartupCommand | ForEach-Object {
   $n = S $_.Name
   [ordered]@{ name = $n; cmd = (S $_.Command); loc = (S $_.Location); off = ($dis.ContainsKey($n) -or $dis.ContainsKey("$n.lnk")) }
 })
@@ -126,21 +127,21 @@ function Ev($h, $max) {
     [ordered]@{ t = (D $_.TimeCreated); id = $_.Id; src = (S $_.ProviderName); msg = $m; app = $app }
   })
 }
-$R.ev_crash = Ev @{ LogName = 'System'; Id = 41, 6008, 1001; StartTime = $since } 40
-$R.ev_disk = Ev @{ LogName = 'System'; Id = 7, 11, 51, 55, 98, 129, 153, 157; StartTime = $since } 60
-$R.ev_whea = Ev @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WHEA-Logger'; StartTime = $since } 30
-$R.ev_gpu = Ev @{ LogName = 'System'; Id = 4101; StartTime = $since } 30
-$R.ev_app = Ev @{ LogName = 'Application'; Id = 1000, 1002; StartTime = $since } 80
-$R.boots = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100 } -MaxEvents 6 | ForEach-Object {
+$Rep.ev_crash = Ev @{ LogName = 'System'; Id = 41, 6008, 1001; StartTime = $since } 40
+$Rep.ev_disk = Ev @{ LogName = 'System'; Id = 7, 11, 51, 55, 98, 129, 153, 157; StartTime = $since } 60
+$Rep.ev_whea = Ev @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WHEA-Logger'; StartTime = $since } 30
+$Rep.ev_gpu = Ev @{ LogName = 'System'; Id = 4101; StartTime = $since } 30
+$Rep.ev_app = Ev @{ LogName = 'Application'; Id = 1000, 1002; StartTime = $since } 80
+$Rep.boots = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100 } -MaxEvents 6 | ForEach-Object {
   $x = Xd $_; [ordered]@{ t = (D $_.TimeCreated); boot_ms = $x['BootTime']; main_ms = $x['MainPathBootTime']; post_ms = $x['BootPostBootTime'] }
 })
-$R.boot_slow = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 101, 102, 103, 106, 109 } -MaxEvents 40 | ForEach-Object {
+$Rep.boot_slow = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 101, 102, 103, 106, 109 } -MaxEvents 40 | ForEach-Object {
   $x = Xd $_; $n = $x['FriendlyName']; if (-not $n) { $n = $x['Name'] }
   [ordered]@{ t = (D $_.TimeCreated); id = $_.Id; name = (S $n); file = (S $x['Name']); total_ms = $x['TotalTime']; degr_ms = $x['DegradationTime'] }
 })
 
 Step 'end'
-$json = ConvertTo-Json -InputObject $R -Depth 6 -Compress
+$json = ConvertTo-Json -InputObject $Rep -Depth 6 -Compress
 [IO.File]::WriteAllText($out, $json, (New-Object System.Text.UTF8Encoding($false)))
 '''
 
@@ -330,7 +331,10 @@ class CheckupJob:
                 txt = f.read().strip()
             if not txt:
                 raise RuntimeError("Windows n'a renvoyé aucune information (PowerShell bloqué ?)")
-            return json.loads(txt)
+            data = json.loads(txt)
+            if not isinstance(data, dict):
+                raise RuntimeError("réponse inattendue de Windows (%s)" % txt[:60])
+            return data
         finally:
             for p in (script, outp):
                 try:
