@@ -39,8 +39,10 @@ $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $out = $args[0]
+$PSDefaultParameterValues = @{ 'Get-CimInstance:OperationTimeoutSec' = 25 }
 $Rep = [ordered]@{}
-function Step($s) { [Console]::Out.WriteLine('STEP:' + $s); [Console]::Out.Flush() }
+function Save { try { [IO.File]::WriteAllText($out, (ConvertTo-Json -InputObject $Rep -Depth 6 -Compress), (New-Object System.Text.UTF8Encoding($false))) } catch {} }
+function Step($s) { Save; $Rep.reached = $s; [Console]::Out.WriteLine('STEP:' + $s); [Console]::Out.Flush() }
 function D($d) { if ($d) { try { return $d.ToString('o') } catch { return $null } } return $null }
 function S($v) { if ($null -eq $v) { return '' } return ("$v").Trim() }
 function Grab([scriptblock]$b) { try { return (& $b) } catch { return $null } }
@@ -140,9 +142,9 @@ $Rep.boot_slow = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows
   [ordered]@{ t = (D $_.TimeCreated); id = $_.Id; name = (S $n); file = (S $x['Name']); total_ms = $x['TotalTime']; degr_ms = $x['DegradationTime'] }
 })
 
+$Rep.reached = 'end'
+Save
 Step 'end'
-$json = ConvertTo-Json -InputObject $Rep -Depth 6 -Compress
-[IO.File]::WriteAllText($out, $json, (New-Object System.Text.UTF8Encoding($false)))
 '''
 
 # Compteurs que psutil ne donne pas : performance réelle du processeur (bridage) et charge du GPU.
@@ -315,23 +317,34 @@ class CheckupJob:
         try:
             proc = subprocess.Popen(_ps_cmd(script, outp), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
-            t0 = time.time()
+            self.timed_out = False
+
+            def watchdog():
+                if proc.poll() is None:
+                    self.timed_out = True
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+            dog = threading.Timer(240, watchdog)
+            dog.daemon = True
+            dog.start()
             for raw in iter(proc.stdout.readline, b""):
                 line = raw.decode("utf-8", "replace").strip()
                 if line.startswith("STEP:"):
                     self.step = line[5:].strip()
-                if time.time() - t0 > 150:
-                    proc.kill()
-                    break
             try:
                 proc.wait(timeout=20)
             except subprocess.TimeoutExpired:
                 proc.kill()
+            dog.cancel()
             with open(outp, encoding="utf-8-sig") as f:
                 txt = f.read().strip()
             if not txt:
-                raise RuntimeError("Windows n'a renvoyé aucune information (PowerShell bloqué ?)")
+                raise RuntimeError("Windows n'a renvoyé aucune information en 4 minutes (PowerShell ou WMI bloqué)")
             data = json.loads(txt)
+            if isinstance(data, dict) and data.get("reached") != "end":
+                data["incomplete"] = self.step or "sys"
             if not isinstance(data, dict):
                 raise RuntimeError("réponse inattendue de Windows (%s)" % txt[:60])
             return data
@@ -621,6 +634,11 @@ def analyze(d):
     if d.get("reboot_pending"):
         add(F("info", "Système", "Un redémarrage est en attente", "Des mises à jour attendent d'être terminées.", "Redémarre le PC.", "reboot"))
 
+    if d.get("incomplete"):
+        lbl = dict(STEPS).get(d["incomplete"], d["incomplete"])
+        add(F("warn", "Check-up", "Check-up incomplet : Windows a bloqué à l'étape « %s »" % lbl,
+              "La collecte a dû être arrêtée au bout de 4 minutes. Un Windows qui met autant de temps à répondre à de simples questions est lui-même le signe d'un gros souci (disque saturé ou défaillant, service WMI abîmé).",
+              "Lance l'enregistrement en direct pendant 3 minutes pour voir ce qui sature, puis exporte le rapport.", "incomplete"))
     if not admin and IS_WIN:
         add(F("info", "Check-up", "Check-up partiel (sans droits administrateur)",
               "Sans les droits admin, Windows cache la santé détaillée des disques, la durée de démarrage et certaines températures.",

@@ -1,4 +1,4 @@
-Tomap 1.1.4 : mises à jour invisibles.
+Tomap 1.1.5 : le check-up ne peut plus rester bloqué.
 
-- La mise à jour ne fait plus apparaître de fenêtre noire (« find ») pendant le remplacement de Tomap
-- Rappel : onglet Check-up pour trouver ce qui fait ramer le PC, avec enregistrement en direct
+- Si Windows met trop de temps à répondre, le check-up s'arrête au bout de 4 minutes et affiche tout ce qu'il a déjà trouvé
+- Chaque question posée à Windows est limitée à 25 secondes
