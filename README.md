@@ -1,6 +1,6 @@
 # Tomap — by Tomatha
 
-Analyseur d'espace disque pour Windows, style Apple, **en lecture seule**.
+Analyseur d'espace disque et check-up de PC pour Windows, style Apple, **en lecture seule**.
 
 **Télécharger :** [Tomap.exe (dernière version)](https://github.com/tomatha963/tomap/releases/latest/download/Tomap.exe)
 

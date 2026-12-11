@@ -2,17 +2,25 @@
 import os
 import sys
 import threading
+import time
 import webbrowser
 
 from server import State, start_server
 
 
 def main():
-    try:
-        srv = start_server(47613)   # port fixe : l'apparence choisie est mémorisée d'une fois sur l'autre
-    except OSError:
+    srv = None
+    # port fixe : l'apparence choisie est mémorisée d'une fois sur l'autre
+    # (après une relance en administrateur, on attend que l'ancienne fenêtre libère le port)
+    for _ in range(12 if "--checkup" in sys.argv else 1):
+        try:
+            srv = start_server(47613)
+            break
+        except OSError:
+            time.sleep(0.25)
+    if srv is None:
         srv = start_server(0)
-    url = "http://127.0.0.1:%d/" % srv.server_address[1]
+    url = "http://127.0.0.1:%d/" % srv.server_address[1] + ("#checkup" if "--checkup" in sys.argv else "")
     if "--browser" not in sys.argv:
         try:
             import webview  # pywebview

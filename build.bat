@@ -39,7 +39,7 @@ if not exist ".venv\Scripts\python.exe" (
 )
 echo  [2/3] Installation des outils (1 a 2 minutes la premiere fois)...
 ".venv\Scripts\python.exe" -m pip install --upgrade pip --quiet --disable-pip-version-check
-".venv\Scripts\python.exe" -m pip install pyinstaller --quiet --disable-pip-version-check || goto :fail
+".venv\Scripts\python.exe" -m pip install pyinstaller psutil --quiet --disable-pip-version-check || goto :fail
 ".venv\Scripts\python.exe" -m pip install pywebview --quiet --disable-pip-version-check
 if errorlevel 1 (
   echo  ! pywebview n'a pas pu s'installer : Tomap s'ouvrira dans ton navigateur au lieu d'une fenetre.

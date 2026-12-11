@@ -10,6 +10,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import checkup
 import history
 import report
 from updater import Updater
@@ -72,6 +73,8 @@ class State:
     scan = None
     dupes = None
     history_saved = None
+    checkup = None
+    recorder = None
     lock = threading.Lock()
     quit_event = threading.Event()
 
@@ -148,6 +151,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(State.dupes.progress() if State.dupes else {"state": "none"})
             if p == "/api/dupes/result":
                 return self._json(State.dupes.result() if State.dupes else {"groups": []})
+            if p == "/api/checkup/status":
+                return self._json({"admin": checkup.is_admin(), "windows": IS_WIN, "psutil": checkup.psutil is not None,
+                                   "has_result": bool(State.checkup and State.checkup.state == "done"),
+                                   "recording": bool(State.recorder and State.recorder.state == "running")})
+            if p == "/api/checkup/progress":
+                return self._json(State.checkup.progress() if State.checkup else {"state": "none"})
+            if p == "/api/checkup/result":
+                return self._json(State.checkup.result() if State.checkup else {"state": "none"})
+            if p == "/api/checkup/record/progress":
+                if not State.recorder:
+                    return self._json({"state": "none"})
+                return self._json(State.recorder.progress(int(q.get("since", 0))))
+            if p == "/api/checkup/record/result":
+                r = State.recorder
+                if not r or r.state == "running":
+                    return self._json({"state": r.state if r else "none"})
+                return self._json({"state": r.state, "summary": r.summary(), "samples": r.samples, "disk_names": r.disk_names, "error": r.error})
             if p == "/api/history":
                 return self._json(history.list_scans(q.get("root")))
             if p == "/api/history/diff":
@@ -213,6 +233,41 @@ class Handler(BaseHTTPRequestHandler):
             if path and body.get("reveal") and IS_WIN:
                 subprocess.Popen(["explorer", "/select,", path])
             return self._json({"ok": True, "path": path, "text": text, "chars": len(text)})
+        if p == "/api/checkup":
+            if State.checkup and State.checkup.state == "running":
+                return self._json({"ok": True})
+            State.checkup = checkup.CheckupJob()
+            State.checkup.start()
+            return self._json({"ok": True})
+        if p == "/api/checkup/record":
+            if State.recorder and State.recorder.state == "running":
+                State.recorder.stop()
+            names = {}
+            if State.checkup and State.checkup.state == "done":
+                for x in checkup.as_list(State.checkup.data.get("disks")):
+                    lt = ", ".join(checkup.as_list(x.get("letters")))
+                    names["PhysicalDrive%s" % x.get("id")] = (x.get("name") or "Disque %s" % x.get("id")) + (" (%s)" % lt if lt else "")
+            State.recorder = checkup.Recorder(body.get("seconds", 180), names)
+            State.recorder.start()
+            return self._json({"ok": True, "seconds": State.recorder.seconds})
+        if p == "/api/checkup/record/stop":
+            if State.recorder:
+                State.recorder.stop()
+            return self._json({"ok": True})
+        if p == "/api/checkup/export":
+            text = checkup.report(State.checkup, State.recorder)
+            try:
+                path = checkup.save_report(text)
+            except OSError:
+                path = None
+            return self._json({"ok": True, "path": path, "text": text, "chars": len(text)})
+        if p == "/api/elevate":
+            try:
+                checkup.relaunch_as_admin()
+            except Exception as exc:
+                return self._json({"error": str(exc)}, 400)
+            threading.Timer(0.4, State.quit_event.set).start()
+            return self._json({"ok": True})
         if p == "/api/update/install":
             try:
                 State.updater.install(State.quit_event.set)
