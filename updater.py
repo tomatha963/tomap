@@ -1,0 +1,132 @@
+"""Mises à jour de Tomap depuis les versions publiées sur GitHub."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+
+REPO = "tomatha963/tomap"
+API = "https://api.github.com/repos/%s/releases/latest" % REPO
+UA = {"User-Agent": "Tomap-updater", "Accept": "application/vnd.github+json"}
+
+
+def _base():
+    return getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+
+
+def current_version():
+    try:
+        with open(os.path.join(_base(), "version.txt"), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return "0.0.0"
+
+
+def _vt(v):
+    parts = []
+    for p in v.lstrip("vV").split("."):
+        num = "".join(ch for ch in p if ch.isdigit())
+        parts.append(int(num) if num else 0)
+    return tuple(parts + [0] * (3 - len(parts)))
+
+
+def is_frozen():
+    return bool(getattr(sys, "frozen", False))
+
+
+class Updater:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.last_check = 0
+        self.info = None          # dernière réponse de check()
+        self.state = "idle"       # idle | downloading | ready | error
+        self.done = 0
+        self.total = 0
+        self.error = None
+
+    def check(self, force=False):
+        with self.lock:
+            if not force and self.info and time.time() - self.last_check < 3600:
+                return self.info
+        cur = current_version()
+        try:
+            req = urllib.request.Request(API, headers=UA)
+            with urllib.request.urlopen(req, timeout=8) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            tag = data.get("tag_name", "")
+            asset = next((a for a in data.get("assets", []) if a.get("name", "").lower() == "tomap.exe"), None)
+            info = {
+                "current": cur, "latest": tag.lstrip("vV"), "notes": data.get("body") or "",
+                "available": bool(asset) and _vt(tag) > _vt(cur),
+                "url": asset["browser_download_url"] if asset else None,
+                "size": asset.get("size") if asset else None,
+                "page": data.get("html_url"), "can_install": is_frozen(), "ok": True,
+            }
+        except Exception as exc:  # pas d'Internet, dépôt vide, limite de l'API…
+            info = {"current": cur, "available": False, "ok": False, "error": str(exc), "can_install": is_frozen()}
+        with self.lock:
+            self.info = info
+            self.last_check = time.time()
+        return info
+
+    def progress(self):
+        return {"state": self.state, "done": self.done, "total": self.total, "error": self.error}
+
+    def install(self, on_quit):
+        """Télécharge la nouvelle version, puis la met à la place de l'exe actuel et relance Tomap."""
+        info = self.info or self.check(force=True)
+        if not info.get("available") or not info.get("url"):
+            raise RuntimeError("aucune mise à jour disponible")
+        if not is_frozen() or os.name != "nt":
+            raise RuntimeError("mise à jour automatique possible seulement depuis Tomap.exe")
+        if self.state == "downloading":
+            return
+        self.state, self.done, self.total, self.error = "downloading", 0, info.get("size") or 0, None
+        threading.Thread(target=self._run, args=(info["url"], on_quit), daemon=True).start()
+
+    def _run(self, url, on_quit):
+        try:
+            tmp = tempfile.mkdtemp(prefix="tomap-maj-")
+            new_exe = os.path.join(tmp, "Tomap.exe")
+            req = urllib.request.Request(url, headers={"User-Agent": "Tomap-updater"})
+            with urllib.request.urlopen(req, timeout=30) as r, open(new_exe, "wb") as f:
+                self.total = int(r.headers.get("Content-Length") or self.total or 0)
+                while True:
+                    chunk = r.read(256 * 1024)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    self.done += len(chunk)
+            if self.total and self.done != self.total:
+                raise RuntimeError("téléchargement incomplet")
+            target = sys.executable
+            pids = [os.getpid(), os.getppid()]   # l'exe « onefile » tourne en deux processus
+            bat = os.path.join(tmp, "maj.bat")
+            waits = "\r\n".join(
+                ':w%d\r\ntasklist /FI "PID eq %d" 2>nul | find "%d" >nul && (timeout /t 1 /nobreak >nul & goto w%d)' % (i, p, p, i)
+                for i, p in enumerate(pids))
+            script = (
+                "@echo off\r\n"
+                "chcp 65001 >nul\r\n"
+                + waits + "\r\n"
+                "set n=0\r\n"
+                ":retry\r\n"
+                'move /y "%s" "%s" >nul 2>nul && goto ok\r\n' % (new_exe, target) +
+                "set /a n+=1\r\n"
+                "if %n% lss 15 (timeout /t 1 /nobreak >nul & goto retry)\r\n"
+                ":ok\r\n"
+                'start "" "%s"\r\n' % target +
+                '(goto) 2>nul & del "%~f0"\r\n'
+            )
+            with open(bat, "w", encoding="utf-8") as f:
+                f.write(script)
+            flags = 0x00000008 | 0x08000000 | 0x00000200   # DETACHED | NO_WINDOW | NEW_PROCESS_GROUP
+            subprocess.Popen(["cmd", "/c", bat], creationflags=flags, close_fds=True)
+            self.state = "ready"
+            time.sleep(1.2)            # laisse l'interface afficher « Redémarrage… »
+            on_quit()
+        except Exception as exc:
+            self.state, self.error = "error", str(exc)

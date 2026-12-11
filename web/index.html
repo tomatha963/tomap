@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Tomap</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="ambient" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
+
+<!-- Pictogrammes (style SF Symbols) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M12 3.5v17M12 11h8.5M3.5 14H12"/></symbol>
+  <symbol id="i-files" viewBox="0 0 24 24"><path d="M7 3.5h6.5l4.5 4.5v11a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M13.5 3.5V8H18M8.5 13h7M8.5 16.5h5"/></symbol>
+  <symbol id="i-types" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5H12z"/><path d="M15 3.8A8.5 8.5 0 0 1 20.2 9H15z"/></symbol>
+  <symbol id="i-dupes" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="12" rx="2"/><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4.5V8h3.5M12 8v4.5l3 2"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2.5"/><path d="M16.5 12h.01M13.5 12h.01"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.5v8M7 6.5a7 7 0 1 0 10 0"/></symbol>
+  <symbol id="i-reveal" viewBox="0 0 24 24"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M10 13.5h5M13 11l2 2.5-2 2.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4h-4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5 13.8 10.2 20.5 12l-6.7 1.8L12 20.5l-1.8-6.7L3.5 12l6.7-1.8z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v2M6.5 7l.9 12a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12"/></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+</svg>
+
+<aside class="sidebar">
+  <div class="brand">
+    <img src="icon.png" alt="" width="34" height="34">
+    <div><div class="brand-name">Tomap</div><div class="brand-sub">by Tomatha · <button class="ver" id="verBtn" title="Rechercher une mise à jour">v—</button></div></div>
+  </div>
+
+  <div class="side-label">Analyse</div>
+  <nav class="nav" id="nav">
+    <i class="nav-pill" id="navPill"></i>
+    <button data-tab="overview" class="active"><svg><use href="#i-overview"/></svg>Vue d'ensemble</button>
+    <button data-tab="map"><svg><use href="#i-map"/></svg>Carte</button>
+    <button data-tab="files"><svg><use href="#i-files"/></svg>Gros fichiers</button>
+    <button data-tab="types"><svg><use href="#i-types"/></svg>Catégories</button>
+    <button data-tab="dupes"><svg><use href="#i-dupes"/></svg>Doublons</button>
+    <button data-tab="history"><svg><use href="#i-history"/></svg>Évolution</button>
+  </nav>
+
+  <div class="side-label">Emplacements</div>
+  <div class="drives" id="drives"></div>
+  <button class="side-item" id="customBtn"><svg><use href="#i-folder"/></svg>Un dossier précis…</button>
+
+  <div class="update-card" id="updCard" hidden>
+    <div class="uc-top"><span class="uc-ico"><svg><use href="#i-arrow-down"/></svg></span><div><b>Mise à jour dispo</b><small id="updVer"></small></div></div>
+    <div class="uc-notes" id="updNotes"></div>
+    <div class="bar" id="updBar" hidden><i id="updBarI"></i></div>
+    <button class="btn primary" id="updBtn">Mettre à jour</button>
+  </div>
+
+  <div class="side-foot">
+    <div class="lock" title="Tomap ne modifie, ne déplace et ne supprime aucun fichier"><svg><use href="#i-lock"/></svg>Lecture seule</div>
+    <div class="foot-actions">
+      <button class="icon-btn" id="themeBtn" title="Changer d'apparence"><svg><use href="#i-moon"/></svg></button>
+      <button class="icon-btn" id="quitBtn" title="Quitter Tomap"><svg><use href="#i-power"/></svg></button>
+    </div>
+  </div>
+</aside>
+
+<main class="content">
+  <header class="toolbar">
+    <div class="title-wrap">
+      <h1 id="title">Bienvenue</h1>
+      <div class="subtitle" id="subtitle">Choisis un disque pour commencer.</div>
+    </div>
+    <div class="tool-actions">
+      <button class="pill" id="revealBtn" hidden><svg><use href="#i-reveal"/></svg>Ouvrir dans l'Explorateur</button>
+      <button class="pill accent" id="exportBtn" hidden title="Enregistre un rapport complet et le copie pour le coller dans Claude"><svg><use href="#i-spark"/></svg>Exporter pour Claude</button>
+      <button class="pill" id="rescanBtn" hidden><svg><use href="#i-refresh"/></svg>Réanalyser</button>
+    </div>
+  </header>
+
+  <div class="scroller" id="scroller">
+
+    <!-- Accueil -->
+    <section class="view welcome active" id="view-welcome">
+      <div class="hero-icon"><img src="icon.png" alt="" width="112" height="112"></div>
+      <h2 class="welcome-title">Vois enfin ce qui remplit ton PC.</h2>
+      <p class="welcome-text">Tomap parcourt tes disques sans rien toucher et te montre, en un coup d'œil, où part chaque giga.</p>
+      <div class="drive-grid" id="driveGrid"></div>
+      <form class="path-form" id="pathForm">
+        <div class="field"><svg><use href="#i-folder"/></svg><input id="pathInput" placeholder="Ou colle un dossier : C:\Users\toi\Desktop" spellcheck="false"></div>
+        <button class="btn primary" type="submit">Analyser</button>
+      </form>
+      <p class="hint">Pour voir aussi les dossiers protégés par Windows, lance Tomap avec un clic droit → « Exécuter en tant qu'administrateur ».</p>
+    </section>
+
+    <!-- Analyse en cours -->
+    <section class="view scanning" id="view-scanning">
+      <div class="scan-card glass">
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 120 120"><defs><linearGradient id="scanGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb547"/><stop offset=".5" stop-color="#ff6a3d"/><stop offset="1" stop-color="#ff2d55"/></linearGradient></defs><circle class="ring-bg" cx="60" cy="60" r="52"/><circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52"/></svg>
+          <div class="ring-label"><div id="scanPct">0 %</div><span>analysé</span></div>
+        </div>
+        <h2 id="scanTitle">Analyse de C:\</h2>
+        <div class="scan-stats">
+          <div><b id="scanFiles">0</b><span>fichiers</span></div>
+          <div><b id="scanDirs">0</b><span>dossiers</span></div>
+          <div><b id="scanBytes">0</b><span>lus</span></div>
+          <div><b id="scanTime">0 s</b><span>écoulées</span></div>
+        </div>
+        <div class="scan-path" id="scanPath"></div>
+        <button class="btn" id="cancelBtn">Arrêter</button>
+      </div>
+    </section>
+
+    <!-- Vue d'ensemble -->
+    <section class="view" id="view-overview">
+      <div class="glass hero">
+        <div class="gauge" id="gauge"></div>
+        <div class="hero-main">
+          <div class="hero-kicker" id="heroKicker">Disque local</div>
+          <div class="hero-big"><span id="heroFree">—</span> <small id="heroFreeOf"></small></div>
+          <div class="seg" id="seg"></div>
+          <div class="seg-legend" id="segLegend"></div>
+        </div>
+      </div>
+
+      <div class="tiles" id="tiles"></div>
+
+      <div class="section-head"><h3>Recommandations</h3><span>des pistes pour récupérer de la place, rien n'est supprimé ici</span></div>
+      <div class="reco-grid" id="recos"></div>
+
+      <div class="two">
+        <div class="glass panel">
+          <div class="panel-head"><h3>Points chauds</h3><span>les dossiers précis qui pèsent le plus</span></div>
+          <div class="list" id="hotspots"></div>
+        </div>
+        <div class="glass panel">
+          <div class="panel-head"><h3>Par catégorie</h3><span id="catSub"></span></div>
+          <div class="list" id="catList"></div>
+        </div>
+      </div>
+      <div class="notes" id="notes"></div>
+    </section>
+
+    <!-- Carte -->
+    <section class="view" id="view-map">
+      <div class="map-bar">
+        <button class="round-btn" id="upBtn" title="Dossier parent"><svg><use href="#i-back"/></svg></button>
+        <div class="crumbs" id="crumbs"></div>
+        <div class="map-meta" id="mapMeta"></div>
+      </div>
+      <div class="map-layout">
+        <div class="glass map-card"><div class="tm" id="treemap"></div></div>
+        <div class="glass inspector">
+          <div class="panel-head"><h3 id="inspTitle">Contenu</h3><span id="inspSub"></span></div>
+          <div class="list scroll" id="inspList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Gros fichiers -->
+    <section class="view" id="view-files">
+      <div class="filter-bar">
+        <div class="field search"><svg><use href="#i-search"/></svg><input id="fileFilter" placeholder="Rechercher un fichier, un dossier, une extension" spellcheck="false"></div>
+        <div class="chips" id="fileChips"></div>
+      </div>
+      <div class="glass panel flush">
+        <div class="table-head"><span>Nom</span><span>Catégorie</span><span class="r">Modifié</span><span class="r">Taille</span></div>
+        <div class="table-body" id="fileRows"></div>
+      </div>
+      <div class="foot-note" id="fileCount"></div>
+    </section>
+
+    <!-- Catégories -->
+    <section class="view" id="view-types">
+      <div class="glass panel ring-panel"><div class="panel-head"><h3>Répartition</h3><span>survole l'anneau ou la légende</span></div>
+          <div class="ring-layout"><div id="donut"></div><div class="ring-legend" id="donutLegend"></div></div></div>
+      <div class="cat-grid" id="catGrid"></div>
+      <div class="glass panel"><div class="panel-head"><h3>Extensions</h3><span>les plus lourdes</span></div><div class="list" id="extList"></div></div>
+    </section>
+
+    <!-- Doublons -->
+    <section class="view" id="view-dupes">
+      <div class="glass dupe-hero">
+        <div class="dupe-ico"><svg><use href="#i-dupes"/></svg></div>
+        <div class="dupe-text">
+          <h3>Fichiers en double</h3>
+          <p>Tomap compare les fichiers de plus de 2 Mo : même taille, puis échantillons, puis contenu complet jusqu'à 512 Mo. Les jeux, programmes et fichiers Windows sont ignorés par défaut, leurs doublons sont souvent voulus.</p>
+          <label class="switch"><input type="checkbox" id="dupeAll"><i></i>Inclure jeux, programmes et système</label>
+        </div>
+        <div class="dupe-actions">
+          <button class="btn primary" id="dupeBtn">Rechercher</button>
+          <button class="btn" id="dupeCancel" hidden>Arrêter</button>
+        </div>
+      </div>
+      <div class="dupe-progress" id="dupeProg" hidden><div class="bar"><i id="dupeBar"></i></div><span id="dupeProgText"></span></div>
+      <div class="tiles" id="dupeTiles"></div>
+      <div id="dupeList" class="dupe-list"></div>
+    </section>
+
+    <!-- Évolution -->
+    <section class="view" id="view-history">
+      <div class="glass compare">
+        <div class="cmp-col"><label>Avant</label><select id="histOld"></select></div>
+        <svg class="cmp-arrow"><use href="#i-chev"/></svg>
+        <div class="cmp-col"><label>Après</label><select id="histNew"></select></div>
+        <button class="btn primary" id="histBtn">Comparer</button>
+      </div>
+      <div class="empty-note" id="histEmpty"></div>
+      <div class="tiles" id="histTiles"></div>
+      <div class="two">
+        <div class="glass panel"><div class="panel-head"><h3>Ce qui a grossi</h3></div><div class="list" id="histGrew"></div></div>
+        <div class="glass panel"><div class="panel-head"><h3>Ce qui a diminué</h3></div><div class="list" id="histShrank"></div></div>
+      </div>
+      <div class="glass panel"><div class="panel-head"><h3>Par catégorie</h3></div><div class="list" id="histCats"></div></div>
+    </section>
+  </div>
+</main>
+
+<div class="modal" id="pathModal" hidden>
+  <form class="glass modal-card" id="modalForm">
+    <h3>Analyser un dossier</h3>
+    <div class="field"><svg><use href="#i-folder"/></svg><input id="modalInput" placeholder="C:\Users\toi\Desktop" spellcheck="false"></div>
+    <div class="modal-actions"><button type="button" class="btn" id="modalCancel">Annuler</button><button class="btn primary" type="submit">Analyser</button></div>
+  </form>
+</div>
+<div id="toast" class="toast" hidden></div>
+<div id="tip" class="tip glass"></div>
+<script src="app.js"></script>
+</body>
+</html>
