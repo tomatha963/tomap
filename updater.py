@@ -43,13 +43,13 @@ def build_script(pids, new_exe, target):
     lines = ["@echo off", "chcp 65001 >nul"]
     for i, p in enumerate(pids):
         lines.append(":w%d" % i)
-        lines.append('tasklist /FI "PID eq %d" 2>nul | find "%d" >nul && (timeout /t 1 /nobreak >nul & goto w%d)' % (p, p, i))
+        lines.append('tasklist /FI "PID eq %d" 2>nul | find "%d" >nul && (ping -n 2 127.0.0.1 >nul & goto w%d)' % (p, p, i))
     lines += [
         "set n=0",
         ":retry",
         'move /y "' + new_exe + '" "' + target + '" >nul 2>nul && goto ok',
         "set /a n+=1",
-        "if %n% lss 15 (timeout /t 1 /nobreak >nul & goto retry)",
+        "if %n% lss 15 (ping -n 2 127.0.0.1 >nul & goto retry)",
         ":ok",
         'start "" "' + target + '"',
         '(goto) 2>nul & del "%~f0"',
@@ -128,7 +128,9 @@ class Updater:
             script = build_script(pids, new_exe, target)
             with open(bat, "w", encoding="utf-8") as f:
                 f.write(script)
-            flags = 0x00000008 | 0x08000000 | 0x00000200   # DETACHED | NO_WINDOW | NEW_PROCESS_GROUP
+            # Console cachée partagée par cmd et ses commandes (tasklist, find…). Surtout pas DETACHED_PROCESS :
+            # sans console, chaque commande ouvrait sa propre fenêtre noire.
+            flags = 0x08000000 | 0x00000200   # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
             subprocess.Popen(["cmd", "/c", bat], creationflags=flags, close_fds=True)
             self.state = "ready"
             time.sleep(1.2)            # laisse l'interface afficher « Redémarrage… »

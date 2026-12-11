@@ -1,4 +1,4 @@
-Tomap 1.1.3 : le check-up fonctionne.
+Tomap 1.1.4 : mises à jour invisibles.
 
-- Corrige l'erreur « 'int' object does not support item assignment » au lancement du check-up
+- La mise à jour ne fait plus apparaître de fenêtre noire (« find ») pendant le remplacement de Tomap
 - Rappel : onglet Check-up pour trouver ce qui fait ramer le PC, avec enregistrement en direct
