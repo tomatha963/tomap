@@ -37,6 +37,14 @@ def is_frozen():
     return bool(getattr(sys, "frozen", False))
 
 
+def clean_env():
+    """Environnement pour relancer Tomap.exe depuis Tomap : sans les variables internes de PyInstaller,
+    sinon le nouvel exe se croit le « processus enfant » de l'ancien (qui n'existe plus) et refuse de démarrer."""
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("_PYI", "_MEI"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
 def build_script(pids, new_exe, target):
     """Script qui attend la fermeture de Tomap, remplace l'exe puis le relance.
     Construit ligne par ligne : les « %n% » du .bat ne doivent jamais passer par l'opérateur % de Python."""
@@ -131,7 +139,7 @@ class Updater:
             # Console cachée partagée par cmd et ses commandes (tasklist, find…). Surtout pas DETACHED_PROCESS :
             # sans console, chaque commande ouvrait sa propre fenêtre noire.
             flags = 0x08000000 | 0x00000200   # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
-            subprocess.Popen(["cmd", "/c", bat], creationflags=flags, close_fds=True)
+            subprocess.Popen(["cmd", "/c", bat], creationflags=flags, close_fds=True, env=clean_env())
             self.state = "ready"
             time.sleep(1.2)            # laisse l'interface afficher « Redémarrage… »
             on_quit()

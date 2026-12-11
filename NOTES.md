@@ -1,4 +1,4 @@
-Tomap 1.1.5 : le check-up ne peut plus rester bloqué.
+Tomap 1.1.6 : redémarrage correct après une mise à jour.
 
-- Si Windows met trop de temps à répondre, le check-up s'arrête au bout de 4 minutes et affiche tout ce qu'il a déjà trouvé
-- Chaque question posée à Windows est limitée à 25 secondes
+- Corrige l'erreur « Security validation failure… onefile parent process » au redémarrage après une mise à jour ou une relance en administrateur
+- Rappel 1.1.5 : le check-up ne peut plus rester bloqué (4 minutes max, résultats partiels)

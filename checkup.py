@@ -1023,6 +1023,10 @@ def relaunch_as_admin():
     else:
         exe = sys.executable.replace("python.exe", "pythonw.exe") if sys.executable.lower().endswith("python.exe") else sys.executable
         params = " ".join('"%s"' % a for a in [os.path.abspath(sys.argv[0])] + sys.argv[1:] + ["--checkup"])
+    # même précaution que pour les mises à jour : le nouvel exe ne doit pas hériter des variables de PyInstaller
+    for k in [k for k in os.environ if k.upper().startswith(("_PYI", "_MEI"))]:
+        os.environ.pop(k, None)
+    os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     r = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, None, 1)
     if r <= 32:
         raise RuntimeError("relance refusée")
