@@ -37,6 +37,26 @@ def is_frozen():
     return bool(getattr(sys, "frozen", False))
 
 
+def build_script(pids, new_exe, target):
+    """Script qui attend la fermeture de Tomap, remplace l'exe puis le relance.
+    Construit ligne par ligne : les « %n% » du .bat ne doivent jamais passer par l'opérateur % de Python."""
+    lines = ["@echo off", "chcp 65001 >nul"]
+    for i, p in enumerate(pids):
+        lines.append(":w%d" % i)
+        lines.append('tasklist /FI "PID eq %d" 2>nul | find "%d" >nul && (timeout /t 1 /nobreak >nul & goto w%d)' % (p, p, i))
+    lines += [
+        "set n=0",
+        ":retry",
+        'move /y "' + new_exe + '" "' + target + '" >nul 2>nul && goto ok',
+        "set /a n+=1",
+        "if %n% lss 15 (timeout /t 1 /nobreak >nul & goto retry)",
+        ":ok",
+        'start "" "' + target + '"',
+        '(goto) 2>nul & del "%~f0"',
+    ]
+    return "\r\n".join(lines) + "\r\n"
+
+
 class Updater:
     def __init__(self):
         self.lock = threading.Lock()
@@ -105,22 +125,7 @@ class Updater:
             target = sys.executable
             pids = [os.getpid(), os.getppid()]   # l'exe « onefile » tourne en deux processus
             bat = os.path.join(tmp, "maj.bat")
-            waits = "\r\n".join(
-                ':w%d\r\ntasklist /FI "PID eq %d" 2>nul | find "%d" >nul && (timeout /t 1 /nobreak >nul & goto w%d)' % (i, p, p, i)
-                for i, p in enumerate(pids))
-            script = (
-                "@echo off\r\n"
-                "chcp 65001 >nul\r\n"
-                + waits + "\r\n"
-                "set n=0\r\n"
-                ":retry\r\n"
-                'move /y "%s" "%s" >nul 2>nul && goto ok\r\n' % (new_exe, target) +
-                "set /a n+=1\r\n"
-                "if %n% lss 15 (timeout /t 1 /nobreak >nul & goto retry)\r\n"
-                ":ok\r\n"
-                'start "" "%s"\r\n' % target +
-                '(goto) 2>nul & del "%~f0"\r\n'
-            )
+            script = build_script(pids, new_exe, target)
             with open(bat, "w", encoding="utf-8") as f:
                 f.write(script)
             flags = 0x00000008 | 0x08000000 | 0x00000200   # DETACHED | NO_WINDOW | NEW_PROCESS_GROUP
