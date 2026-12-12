@@ -1,4 +1,3 @@
-Tomap 1.1.6 : redémarrage correct après une mise à jour.
+Tomap 1.1.7 : check-up plus juste.
 
-- Corrige l'erreur « Security validation failure… onefile parent process » au redémarrage après une mise à jour ou une relance en administrateur
-- Rappel 1.1.5 : le check-up ne peut plus rester bloqué (4 minutes max, résultats partiels)
+- Ne signale plus « XMP pas activé » quand les barrettes sont conçues pour leur vitesse actuelle (ex. DDR4-2400) : c'est indiqué comme RAM d'entrée de gamme

@@ -517,7 +517,11 @@ def analyze(d):
         t = sticks[0].get("type")
         ddr = "DDR5" if t == 34 else "DDR4" if t == 26 else "DDR"
         base = 4800 if t == 34 else 2666 if t == 26 else 0
-        if sp and ((rated and rated - sp >= 200) or (base and sp <= base)):
+        if sp and rated and rated - sp < 200 and base and sp <= base:
+            add(F("info", "Mémoire", "RAM d'entrée de gamme (%d MT/s)" % sp,
+                  "Les barrettes sont conçues pour %d MT/s : il n'y a pas de profil XMP à activer. Pour un processeur récent, c'est une mémoire lente qui coûte quelques FPS, sans être une cause de gros ralentissements." % rated,
+                  "Si un jour tu veux gagner un peu en jeu : un kit 2 × 16 Go %s à 3200 ou 3600 MT/s." % ddr, "ram_slow"))
+        elif sp and ((rated and rated - sp >= 200) or (base and sp <= base and not rated)):
             msg = "La RAM tourne à %d MT/s" % sp + (" alors que les barrettes sont prévues pour %d MT/s." % rated if rated > sp else ", la vitesse de base en %s." % ddr)
             add(F("warn", "Mémoire", "Profil XMP / EXPO probablement pas activé",
                   msg + " C'est un oubli très fréquent sur un PC monté soi-même : la mémoire reste en mode lent par défaut.",
