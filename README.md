@@ -20,10 +20,9 @@
 
 ## Tomap en 40 secondes
 
-<p align="center">
-  <a href="docs/Tomap-presentation.mp4"><img src="docs/video-apercu.webp" alt="Voir la vidéo de présentation de Tomap" width="720"></a><br>
-  <sub>Clique sur l'image pour lancer la vidéo (avec le son).</sub>
-</p>
+https://github.com/user-attachments/assets/a2cfd81b-bbbe-447f-8edc-ac8475af7608
+
+<sub>Active le son 🔊</sub>
 
 ## Ce que fait Tomap
 
