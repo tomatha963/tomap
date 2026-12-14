@@ -18,6 +18,13 @@
   <img src="docs/screens/02-vue-ensemble.webp" alt="Vue d'ensemble de Tomap" width="900">
 </p>
 
+## Tomap en 40 secondes
+
+<p align="center">
+  <a href="docs/Tomap-presentation.mp4"><img src="docs/video-apercu.webp" alt="Voir la vidéo de présentation de Tomap" width="720"></a><br>
+  <sub>Clique sur l'image pour lancer la vidéo (avec le son).</sub>
+</p>
+
 ## Ce que fait Tomap
 
 - **Ne supprime rien.** Tomap lit tes disques et te montre où part chaque giga. C'est toi qui décides quoi faire ensuite.
