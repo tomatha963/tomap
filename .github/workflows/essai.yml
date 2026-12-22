@@ -1,58 +1,30 @@
-name: Essai
+name: Essai mise a jour
 on:
   push:
     branches: [v2]
 permissions:
   contents: read
 jobs:
-  essai:
+  maj:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Lecteur C
-        shell: pwsh
-        run: native/build.ps1
-      - name: Exe
-        shell: pwsh
-        run: |
-          pip install -q psutil pywebview pyinstaller
-          python tools/version_info.py
-          pyinstaller --noconfirm --clean --onefile --windowed --noupx --name Tomap --icon icon.ico --version-file file_version_info.txt --add-data "web;web" --add-data "version.txt;." --add-binary "native/tomapscan.dll;." app.py 2>&1 | Select-Object -Last 3
-          Get-Item dist/Tomap.exe | Select-Object Length
-      - name: Essayer
-        shell: pwsh
-        env:
-          PYTHONUTF8: '1'
-        run: python tests/essai_exe.py dist/Tomap.exe
-      - name: Fenetre
-        if: always()
+      - name: De la 1.1.7 a la derniere version
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          New-Item -ItemType Directory photos | Out-Null
-          function Photo($n) {
-            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
-            $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $i.Size)
-            $i.Save("$PWD\photos\$n.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
-          }
+          New-Item -ItemType Directory "C:\Outils été\Tomap" | Out-Null
+          $exe = "C:\Outils été\Tomap\Tomap.exe"
+          Invoke-WebRequest https://github.com/tomatha963/tomap/releases/download/v1.1.7/Tomap.exe -OutFile $exe
+          "avant : $((Get-Item $exe).Length) octets, $((Get-Item $exe).VersionInfo.FileVersion)"
+          Start-Process $exe; Start-Sleep 12
           function Api($p) { Invoke-RestMethod "http://127.0.0.1:47613/api/$p" }
-          function Attendre { $t = Get-Date; do { Start-Sleep 1; $p = Api progress } while ($p.state -eq 'running' -and ((Get-Date) - $t).TotalSeconds -lt 600); "etat : $($p.state) apres $([int]((Get-Date) - $t).TotalSeconds) s" }
-          function Fermer { Get-Process Tomap -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2 }
-          Start-Process dist/Tomap.exe; Start-Sleep 14; Photo '1-accueil'; Fermer
-          Start-Process dist/Tomap.exe -ArgumentList '--scan', '"C:\Program Files"'; Start-Sleep 9; Photo '2-analyse'
-          Attendre; Start-Sleep 5; Photo '3-resultat'
-          $s = Api summary; "resultat : $($s.size) octets, $($s.files) fichiers, moteur $($s.engine), $($s.duration) s"
-          Api apps | Out-Null; Start-Sleep 25; $a = Api apps
-          "applis : $($a.state) $($a.items.Count)"; $a.items | Select-Object -First 25 name, kind, source, size, exact, path | Format-Table -AutoSize | Out-String -Width 220
-          Fermer
-          Start-Process dist/Tomap.exe; Start-Sleep 12; Photo '4-reouverture'
-          Get-Content "$env:LOCALAPPDATA\Tomap\preferences.json"; Get-ChildItem "$env:LOCALAPPDATA\Tomap" -Recurse | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
-          Fermer
-      - name: Captures
-        if: always()
-        shell: pwsh
-        run: Get-ChildItem photos | ForEach-Object { "PHOTO $($_.Name) $([Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)))" }
+          "tourne : $((Api version).current)"
+          $u = Api 'update/check?force=1'; "proposee : $($u.latest), disponible : $($u.available)"
+          Invoke-RestMethod http://127.0.0.1:47613/api/update/install -Method Post -Body '{}' -ContentType 'application/json' | Out-Null
+          $v = ''; foreach ($i in 1..60) { Start-Sleep 2; try { $v = (Api version).current } catch { $v = 'fermee' }; if ($v -eq '2.0.0') { "mise a jour faite en $($i * 2) s"; break } }
+          Start-Sleep 6
+          "apres : $((Get-Item $exe).Length) octets, $((Get-Item $exe).VersionInfo.FileVersion), tourne : $v, processus : $((Get-Process Tomap).Count)"
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Left, $b.Top, 0, 0, $i.Size); $i.Save("$PWD\p.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          "PHOTO maj.jpg $([Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\p.jpg")))"
+          if ($v -ne '2.0.0') { exit 1 }
