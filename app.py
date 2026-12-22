@@ -74,15 +74,30 @@ def dark_title_bar(win):
         pass
 
 
-def open_window(url):
-    import webview  # pywebview
+def placement(webview):
+    """Taille et position de la fenêtre : au milieu de l'écran principal, sans passer sous la barre des tâches."""
     w, h = 1440, 900
     try:
-        scr = webview.screens[0]
-        w, h = min(w, int(scr.width * .94)), min(h, int(scr.height * .88))
+        scr = webview.screens[0]         # règle aussi la gestion du zoom d'affichage, à faire avant de mesurer
+        if not IS_WIN:
+            return min(w, int(scr.width * .94)), min(h, int(scr.height * .88)), None, None
+        import ctypes
+        area = (ctypes.c_long * 4)()
+        ctypes.windll.user32.SystemParametersInfoW(48, 0, ctypes.byref(area), 0)      # zone libre de l'écran
+        zoom = ctypes.windll.user32.GetDpiForSystem() / 96
+        left, top, right, bottom = (v / zoom for v in area)
+        if right - left < 400 or bottom - top < 300:
+            return w, h, None, None
+        w, h = min(w, int((right - left) * .96)), min(h, int((bottom - top) * .96))
+        return w, h, int(left + (right - left - w) / 2), int(top + (bottom - top - h) / 2)
     except Exception:
-        pass
-    win = webview.create_window("Tomap", url, width=w, height=h, min_size=(min(1040, w), min(640, h)), background_color="#111012", text_select=True)
+        return w, h, None, None
+
+
+def open_window(url):
+    import webview  # pywebview
+    w, h, x, y = placement(webview)
+    win = webview.create_window("Tomap", url, width=w, height=h, x=x, y=y, min_size=(min(1040, w), min(640, h)), background_color="#111012", text_select=True)
 
     def focus():
         try:

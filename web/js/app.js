@@ -149,7 +149,7 @@ async function poll() {
   let p; try { p = await api("progress"); } catch (e) { pollT = setTimeout(poll, 1000); return; }
   if (p.state === "running") {
     setRing(p.percent); $("#scanFiles").textContent = num(p.files); $("#scanDirs").textContent = num(p.dirs); $("#scanBytes").textContent = fmt(p.bytes); $("#scanTime").textContent = dur(Math.floor(p.elapsed));
-    $("#scanPath").textContent = p.finishing ? "On range tout ça…" : p.current || ""; renderLive(p);
+    clear($("#scanPath")).append(p.finishing ? "On range tout ça…" : h("bdi", {}, p.current || "")); renderLive(p);
     pollT = setTimeout(poll, 250);
   } else if (p.state === "done" || p.state === "cancelled") {
     setRing(100); S.scanning = false; await new Promise(r => setTimeout(r, 350)); await loadResults();
@@ -212,7 +212,7 @@ function renderOverview(animate) {
   // nettoyage en bref
   const plan = s.plan, PC = clear($("#planCard"));
   add(PC, h("div", { class: "panel-head" }, h("h3", {}, "Nettoyage")),
-    h("div", { class: "pc-big" }, h("span", { "data-count": plan.safe, "data-kind": "bytes" }, fmt(plan.safe)), h("small", {}, plan.safe > 2 ** 20 ? "à récupérer sans risque" : "rien d'évident à retirer 👌")),
+    plan.safe > 2 ** 20 ? h("div", { class: "pc-big" }, h("span", { "data-count": plan.safe, "data-kind": "bytes" }, fmt(plan.safe)), h("small", {}, "à récupérer sans risque")) : h("div", { class: "pc-big" }, plan.items.length ? "À trier" : "Rien à retirer 👌"),
     h("div", { class: "pc-list" }, plan.items.slice(0, 4).map(x => { const [c, i] = PLAN_UI[x.key]; return h("button", { onclick: () => setView("clean") }, h("span", { class: "ic", style: `background:${grad(c)}` }, icon(i)), h("span", { class: "nm" }, x.title), h("b", {}, fmt(x.size))); })),
     plan.items.length ? h("button", { class: "btn primary", onclick: () => setView("clean") }, "Voir le plan de nettoyage") : null);
 
@@ -274,7 +274,7 @@ function renderClean(animate) {
 function planCard(x, done) {
   const [c, ic] = PLAN_UI[x.key], ok = done.has(x.key);
   const extra = x.installers ? h("div", { class: "rx" }, `Dont ${fmt(x.installers.size)} d'installeurs et d'archives de plus d'un mois.`) : null;
-  const where = x.where.length > 1 ? h("details", { class: "rw" }, h("summary", {}, nf(x.count, "dossier")), x.where.map(w => h("div", { class: "rwp", title: w.path, onclick: () => reveal(w.path) }, h("span", {}, w.path), h("b", {}, fmt(w.size))))) : null;
+  const where = x.where.length > 1 ? h("details", { class: "rw" }, h("summary", {}, nf(x.count, "dossier")), x.where.map(w => h("div", { class: "rwp", title: w.path, onclick: () => reveal(w.path) }, h("span", {}, h("bdi", {}, w.path)), h("b", {}, fmt(w.size))))) : null;
   const act = [];
   if (x.action) act.push(h("button", { class: "link-btn strong", onclick: () => x.action === "view:old" ? goFiles({ age: 365, cat: "@mine" }) : openWin(x.action) }, ACTION_LABEL[x.action] || "Ouvrir"));
   if (x.path && x.key !== "recycle") act.push(h("button", { class: "link-btn", onclick: () => reveal(x.path) }, "Ouvrir le dossier"));
