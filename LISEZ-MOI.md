@@ -20,16 +20,24 @@ Les mises à jour se font ensuite **depuis l'app** : une carte « Mise à jour d
 
 ## Dans l'app
 
-- **Vue d'ensemble** : anneau d'occupation, barre par catégorie, recommandations (caches, téléchargements, cache Adobe, corbeille…) et points chauds.
-- **Carte** : carte cliquable des dossiers + inspecteur à droite.
-- **Gros fichiers** : les 1 000 plus lourds, filtrables par catégorie.
+- **Vue d'ensemble** : place occupée, nettoyage en bref, ce qui a changé depuis la dernière fois, points chauds. La dernière analyse se rouvre toute seule au lancement ; « Réanalyser » (F5) la refait.
+- **Nettoyage** : ce qui part sans risque, ce qui est à trier et ce qui est bon à savoir, avec un bouton vers le bon endroit de Windows. Coche ce qui est fait, réanalyse pour voir la place gagnée.
+- **Carte** : les dossiers et leurs sous-dossiers à leur vraie taille, par catégorie ou par ancienneté. Clic pour entrer, Retour arrière pour remonter.
+- **Applis & jeux** : poids et dernière utilisation de chaque programme (Steam, Epic, Riot, applis Windows…).
+- **Gros fichiers** : les plus lourds, filtrables par nom, catégorie ou date.
 - **Catégories** : répartition et extensions.
 - **Doublons** : fichiers identiques et espace gaspillé.
-- **Évolution** : compare deux analyses (enregistrées dans `%LOCALAPPDATA%\Tomap\historique`).
-- **Check-up** (section Diagnostic) : cherche ce qui fait ramer le PC. Vérifie le disque système (SSD ou disque dur), la santé des disques, la RAM (simple canal, profil XMP/EXPO), la carte graphique (écran branché sur la carte mère, fréquence de l'écran, pilote), les pilotes manquants, les programmes au démarrage et 14 jours de journaux d'erreurs. L'**enregistrement en direct** note chaque seconde ce qui sature (processeur, mémoire, disque, carte graphique) et quel programme en est responsable : lance-le pendant que ça rame. Tout est en lecture seule ; « Relancer en administrateur » donne un check-up plus complet.
-- Thème clair / sombre en bas de la barre latérale.
-- **Exporter pour Claude** (bouton orange en haut) : crée un rapport complet (résumé, catégories, pistes de nettoyage, points chauds, gros dossiers, 150 plus gros fichiers, doublons si tu les as cherchés, évolution) et **le copie dans le presse-papiers**. Colle-le dans Claude pour décider quoi nettoyer. Une copie est aussi enregistrée dans `Documents\Tomap`.
+- **Évolution** : courbe d'occupation, prévision, comparaison de deux analyses.
+- **Recherche** : Ctrl+K, partout dans l'app. **Clic droit** sur un fichier ou un dossier : ouvrir dans l'Explorateur, voir sur la carte, copier le chemin.
+- **Check-up** (section Diagnostic) : cherche ce qui fait ramer le PC. Vérifie le disque système, la santé des disques, la RAM, la carte graphique, la fréquence des écrans, les pilotes manquants, les programmes au démarrage et 14 jours de journaux d'erreurs. L'**enregistrement en direct** note chaque seconde ce qui sature et quel programme en est responsable : lance-le pendant que ça rame. « En administrateur » donne un check-up plus complet.
+- **Exporter pour Claude** (bouton orange en haut) : crée un rapport complet et **le copie dans le presse-papiers**. Colle-le dans Claude pour décider quoi nettoyer. Une copie est aussi enregistrée dans `Documents\Tomap`.
+
+Tout est en lecture seule. Tomap n'écrit que ses propres données : `%LOCALAPPDATA%\Tomap` (réglages, analyses, historique) et `Documents\Tomap` (rapports exportés).
 
 ## Fichiers
 
-`app.py` (fenêtre), `server.py` (serveur local 127.0.0.1), `scanner.py` (analyse et catégories), `checkup.py` (check-up et enregistrement en direct), `dupes.py`, `history.py`, `report.py` (rapport pour Claude), `updater.py` (mises à jour), `version.txt`, `web/` (interface, police Inter et graphiques dessinés sur mesure : aucun besoin d'Internet).
+- `app.py` : la fenêtre. `server.py` : le serveur local (127.0.0.1 seulement). `paths.py` : dossiers et réglages.
+- `scanner.py` : l'analyse. `native/tomapscan.c` + `native.py` : le lecteur de dossiers rapide, en C. Sans lui, l'analyse marche quand même, en plus lent. `rules.py` : les catégories.
+- `insights.py` : le plan de nettoyage. `apps.py` : applis et jeux. `dupes.py` : doublons. `history.py` : évolution. `drives.py` : les disques.
+- `checkup.py` : check-up et enregistrement en direct. `report.py` : rapport pour Claude. `updater.py` : mises à jour.
+- `web/` : l'interface, sans aucune dépendance en ligne. `tests/` : lancés à chaque construction, avec un essai du vrai Tomap.exe avant publication.

@@ -131,9 +131,9 @@ function circleReveal(apply, x, y, ms) {
 }
 
 /* ------------------------------------------------------------------ éléments communs */
-function item({ ic, color, name, sub, val, valSub, cap, capColor, onclick, id, tip }) {
+function item({ ic, color, name, sub, val, valSub, cap, capColor, onclick, id, tip, path }) {
   const icn = typeof ic === "string" && ic.startsWith("i-") ? icon(ic) : (ic || "");
-  return h("div", { class: "item" + (onclick ? "" : " static"), onclick, title: tip || sub || name, "data-id": id },
+  return h("div", { class: "item" + (onclick ? "" : " static"), onclick, title: tip || sub || name, "data-id": id, "data-path": path, "data-dir": path && id !== undefined ? id : undefined },
     h("div", { class: "ic", style: `background:${grad(color)}` }, icn),
     h("div", { style: "min-width:0" }, h("div", { class: "nm" }, name), sub ? h("div", { class: "sub" }, sub) : null),
     h("div", { class: "val" }, val, valSub ? h("small", {}, valSub) : null),
@@ -144,7 +144,7 @@ function tile(label, value, sub, color, ic, cls = "") {
   return h("div", { class: "tile glass " + cls },
     h("div", { class: "tl" }, h("span", { class: "dot", style: `background:${grad(color)}` }, icon(ic)), label), v, h("div", { class: "ts" }, sub || ""));
 }
-const fileIcon = (name, cat, cls = "") => h("div", { class: "ficon " + cls, style: `background:linear-gradient(160deg,${catColor(cat)},${catColor(cat)}bb)` }, (extOf(name) || "?").slice(0, 4).toUpperCase());
+const fileIcon = (name, cat, cls = "") => h("div", { class: "ficon " + cls, style: `background:linear-gradient(160deg,${shade(catColor(cat), -.12)},${shade(catColor(cat), -.34)})` }, (extOf(name) || "?").slice(0, 4).toUpperCase());
 /* boutons « l'un ou l'autre » */
 function segmented(host, options, value, onchange) {
   clear(host).append(...options.map(([v, label]) => h("button", { class: v === value ? "on" : "", "aria-pressed": String(v === value), onclick: () => { segmented(host, options, v, onchange); onchange(v); } }, label)));

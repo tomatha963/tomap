@@ -228,7 +228,7 @@ function renderOverview(animate) {
   } else SC.append(h("div", { class: "pc-empty" }, icon("i-history"), h("p", {}, "C'est ta première analyse ici. Refais-en une dans quelques jours : Tomap te montrera ce qui a grossi et à quel rythme.")));
 
   const HS = clear($("#hotspots")), maxH = s.hotspots[0]?.size || 1;
-  s.hotspots.slice(0, 12).forEach(x => HS.append(item({ ic: "i-folder", color: catColor(x.cat), name: x.name, sub: x.path, val: fmt(x.size), valSub: nf(x.nfiles), cap: pct(x.size, maxH), onclick: () => goNode(x.id) })));
+  s.hotspots.slice(0, 12).forEach(x => HS.append(item({ ic: "i-folder", color: catColor(x.cat), name: x.name, sub: x.path, val: fmt(x.size), valSub: nf(x.nfiles), cap: pct(x.size, maxH), id: x.id, path: x.path, onclick: () => goNode(x.id) })));
   if (!s.hotspots.length) HS.append(h("div", { class: "more" }, "Aucun dossier ne se démarque."));
   $("#catSub").textContent = nf(s.categories.length, "catégorie");
   const CL = clear($("#catList"));
@@ -274,7 +274,7 @@ function renderClean(animate) {
 function planCard(x, done) {
   const [c, ic] = PLAN_UI[x.key], ok = done.has(x.key);
   const extra = x.installers ? h("div", { class: "rx" }, `Dont ${fmt(x.installers.size)} d'installeurs et d'archives de plus d'un mois.`) : null;
-  const where = x.where.length > 1 ? h("details", { class: "rw" }, h("summary", {}, nf(x.count, "dossier")), x.where.map(w => h("div", { class: "rwp", title: w.path, onclick: () => reveal(w.path) }, h("span", {}, h("bdi", {}, w.path)), h("b", {}, fmt(w.size))))) : null;
+  const where = x.where.length > 1 ? h("details", { class: "rw" }, h("summary", {}, nf(x.count, "dossier")), x.where.map(w => h("div", { class: "rwp", "data-path": w.path, title: w.path, onclick: () => reveal(w.path) }, h("span", {}, h("bdi", {}, w.path)), h("b", {}, fmt(w.size))))) : null;
   const act = [];
   if (x.action) act.push(h("button", { class: "link-btn strong", onclick: () => x.action === "view:old" ? goFiles({ age: 365, cat: "@mine" }) : openWin(x.action) }, ACTION_LABEL[x.action] || "Ouvrir"));
   if (x.path && x.key !== "recycle") act.push(h("button", { class: "link-btn", onclick: () => reveal(x.path) }, "Ouvrir le dossier"));
@@ -394,7 +394,7 @@ function drawMapColor() {
         d.mix.length > 1 ? h("div", { class: "tmix" }, d.mix.map(([k, v]) => h("i", { style: `flex:${v} 1 0;background:${catColor(k)}` }))) : null,
         h("div", { class: "tl" }, (d.mix.length > 1 ? d.mix.slice(0, 4) : [[d.cat, tot || d.value]]).map(([k, v]) => h("div", {}, h("em", { style: `background:${catColor(k)}` }), k, d.mix.length > 1 ? h("b", {}, pctTxt(v, tot)) : null))),
         d.last ? h("div", { class: "tl" }, h("div", {}, h("em", { style: `background:${ageOf(d.last).c}` }), "Dernier changement", h("b", {}, ago(d.last)))) : null,
-        h("div", { class: "th" }, d.kind === "dir" ? "Clic pour entrer · clic droit pour l'Explorateur" : d.kind === "file" ? "Clic pour l'afficher dans l'Explorateur" : "Trop petits pour être dessinés"));
+        h("div", { class: "th" }, d.kind === "dir" ? "Clic pour entrer · clic droit pour plus d'options" : d.kind === "file" ? "Clic pour l'afficher dans l'Explorateur" : "Trop petits pour être dessinés"));
     }
     const r = tip.getBoundingClientRect(); let x = e.clientX + 18, y = e.clientY + 18;
     if (x + r.width > innerWidth - 10) x = e.clientX - r.width - 18;
@@ -403,7 +403,7 @@ function drawMapColor() {
   });
   tm.addEventListener("mouseleave", off);
   tm.addEventListener("click", e => { const t = at(e); if (!t) return; const d = t._d; off(); if (d.kind === "dir") openNode(d.id, "in"); else if (d.kind === "file") reveal(pathOf(d)); });
-  tm.addEventListener("contextmenu", e => { const t = at(e); if (!t) return; e.preventDefault(); if (t._d.kind !== "other") reveal(pathOf(t._d)); });
+  tm.addEventListener("contextmenu", e => { const t = at(e); if (!t) return; e.preventDefault(); e.stopPropagation(); off(); if (t._d.kind !== "other") menu(e, pathOf(t._d), t._d.kind === "dir" ? t._d.id : undefined); });
   let rt; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => S.node && S.view === "map" && renderTiles(S.node, "none"), 80); }).observe(tm);
 })();
 function renderInspector(n, animate = true) {
@@ -411,8 +411,8 @@ function renderInspector(n, animate = true) {
   $("#inspSub").textContent = `${nf(n.children.length + n.more_dirs.count, "dossier")} · ${nf(n.files.length + n.other_files.count)}${n.last ? " · changé " + ago(n.last) : ""}`;
   const L = clear($("#inspList")), hot = (id, on) => { const t = $(`#treemap .tn[data-id="${id}"]`); if (t) t.classList.toggle("hot", on); $("#treemap").classList.toggle("has-hover", on && !!t); };
   [...n.children.map(c => ({ ...c, dir: true })), ...n.files].sort((a, b) => b.size - a.size).slice(0, 110).forEach(it => {
-    const el = item(it.dir ? { ic: "i-folder", color: tileColor(it), name: it.name, sub: it.denied ? "accès refusé par Windows" : nf(it.nfiles) + (S.mapColor === "age" && it.last ? " · " + ago(it.last) : ""), id: it.id, val: fmt(it.size), valSub: pctTxt(it.size, n.size), cap: pct(it.size, n.size), onclick: () => openNode(it.id) }
-      : { ic: (extOf(it.name) || "?").slice(0, 4), color: tileColor(it), name: it.name, sub: `${it.cat} · ${ago(it.last)}`, val: fmt(it.size), valSub: pctTxt(it.size, n.size), cap: pct(it.size, n.size), onclick: () => reveal(join(n.path, it.name)) });
+    const el = item(it.dir ? { ic: "i-folder", color: tileColor(it), name: it.name, sub: it.denied ? "accès refusé par Windows" : nf(it.nfiles) + (S.mapColor === "age" && it.last ? " · " + ago(it.last) : ""), id: it.id, path: join(n.path, it.name), val: fmt(it.size), valSub: pctTxt(it.size, n.size), cap: pct(it.size, n.size), onclick: () => openNode(it.id) }
+      : { ic: (extOf(it.name) || "?").slice(0, 4), color: tileColor(it), name: it.name, sub: `${it.cat} · ${ago(it.last)}`, val: fmt(it.size), valSub: pctTxt(it.size, n.size), cap: pct(it.size, n.size), path: join(n.path, it.name), onclick: () => reveal(join(n.path, it.name)) });
     if (it.dir) { el.onmouseenter = () => hot(it.id, true); el.onmouseleave = () => hot(it.id, false); }
     L.append(el);
   });
@@ -424,7 +424,7 @@ function renderInspector(n, animate = true) {
 /* ------------------------------------------------------------------ gros fichiers */
 const MINE = new Set(["Vidéos", "Images", "Audio", "Archives & images disque", "Projets créatifs", "Documents", "Autres"]);   // les fichiers de la personne, par opposition aux jeux, programmes et Windows
 const SORTS = { name: (a, b) => a.name.localeCompare(b.name, "fr"), cat: (a, b) => a.cat.localeCompare(b.cat, "fr") || b.size - a.size, last: (a, b) => a.last - b.last, size: (a, b) => b.size - a.size };
-const fillFiles = virtualList($("#fileRows"), 56, f => h("div", { class: "trow", title: "Clic : afficher dans l'Explorateur", onclick: () => reveal(join(f.dir, f.name)) },
+const fillFiles = virtualList($("#fileRows"), 56, f => h("div", { class: "trow", "data-path": join(f.dir, f.name), title: "Clic : afficher dans l'Explorateur", onclick: () => reveal(join(f.dir, f.name)) },
   h("div", { class: "f" }, fileIcon(f.name, f.cat), h("div", { style: "min-width:0" }, h("div", { class: "fn" }, f.name), h("div", { class: "fp" }, f.dir))),
   h("div", { class: "c" }, h("i", { style: `background:${catColor(f.cat)}` }), f.cat), h("div", { class: "d", title: date(f.last) }, ago(f.last)), h("div", { class: "s" }, fmt(f.size))));
 function buildChips() {
@@ -469,7 +469,7 @@ async function loadApps() {
 }
 const fillApps = virtualList($("#appRows"), 60, a => {
   const max = AP.max || 1, color = a.kind === "game" ? "#5e5ce6" : "#0a84ff", old = a.last_used && Date.now() / 1000 - a.last_used > 182 * 86400;
-  return h("div", { class: "trow arow", title: a.path || "Dossier inconnu", onclick: a.path ? () => a.id !== null && a.root === S.summary?.root ? goNode(a.id) : reveal(a.path) : null },
+  return h("div", { class: "trow arow", "data-path": a.path, "data-dir": a.id !== null && a.root === S.summary?.root ? a.id : undefined, title: a.path || "Dossier inconnu", onclick: a.path ? () => a.id !== null && a.root === S.summary?.root ? goNode(a.id) : reveal(a.path) : null },
     h("div", { class: "f" }, h("div", { class: "aicon", style: `background:${grad(color)}` }, a.kind === "game" ? icon("i-game") : a.name.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2)), h("div", { style: "min-width:0" }, h("div", { class: "fn" }, a.name), h("div", { class: "fp" }, [a.source, a.path && a.path.slice(0, 2)].filter(Boolean).join(" · ")))),
     h("div", { class: "abar" }, h("i", { style: `width:${Math.max(.8, pct(a.size, max))}%;background:${color}` })),
     h("div", { class: "d" + (old ? " old" : ""), title: a.last_used ? date(a.last_used) : "Windows n'en a pas gardé la trace" }, a.last_used ? ago(a.last_used) : "—"),
@@ -522,7 +522,7 @@ function renderDupes(r) {
   r.groups.forEach((g, i) => L.append(h("details", { class: "dupe glass", open: i === 0 },
     h("summary", {}, fileIcon(g.name, g.cat, "small"), h("div", { class: "dn" }, g.name, h("small", {}, `${g.count} exemplaires de ${fmt(g.size)}`)),
       h("span", { class: "badge" + (g.confirmed ? " ok" : ""), title: g.confirmed ? "Contenu comparé en entier" : "Très gros fichier : comparé par échantillons" }, g.confirmed ? "Identiques" : "Très probablement identiques"), h("div", { class: "dw" }, fmt(g.wasted))),
-    h("div", { class: "dfiles" }, g.files.map(f => h("div", { title: "Clic : afficher dans l'Explorateur", onclick: () => reveal(f.path) }, h("span", { class: "badge " + (f.keep ? "ok" : "") }, f.keep ? "À garder" : "En trop"), h("span", { class: "p" }, f.path), h("small", {}, ago(f.last))))))));
+    h("div", { class: "dfiles" }, g.files.map(f => h("div", { "data-path": f.path, title: "Clic : afficher dans l'Explorateur", onclick: () => reveal(f.path) }, h("span", { class: "badge " + (f.keep ? "ok" : "") }, f.keep ? "À garder" : "En trop"), h("span", { class: "p" }, f.path), h("small", {}, ago(f.last))))))));
   L.append(h("div", { class: "foot-note" }, "« À garder » est une suggestion : l'exemplaire le mieux rangé, puis le plus ancien. Vérifie avant de supprimer.")); stagger(L, 14);
 }
 
@@ -554,7 +554,7 @@ async function compare() {
   const max = Math.max(1, ...r.grew.map(g => g.delta), ...r.shrank.map(g => -g.delta));
   const fill = (box, list, up) => {
     clear(box); if (!list.length) box.append(h("div", { class: "more" }, "Rien de notable."));
-    list.forEach(g => { const el = item({ ic: up ? "i-arrow-up" : "i-arrow-down", color: up ? "#ff9f0a" : "#30d158", name: g.path.replace(/[\\/]+$/, "") === bare(r.new.root) ? "Un peu partout" : g.path.split(/[\\/]/).filter(Boolean).pop() || g.path, sub: g.path, val: signed(g.delta), valSub: `${g.before_small ? "< 20 Mo" : fmt(g.before)} → ${g.after_small ? "< 20 Mo" : fmt(g.after)}`, cap: pct(Math.abs(g.delta), max), onclick: () => S.summary && g.path.toLowerCase().startsWith(S.summary.root.toLowerCase()) ? goPath(g.path) : reveal(g.path) }); el.querySelector(".val").classList.add(up ? "up" : "down"); box.append(el); });
+    list.forEach(g => { const el = item({ ic: up ? "i-arrow-up" : "i-arrow-down", color: up ? "#ff9f0a" : "#30d158", name: g.path.replace(/[\\/]+$/, "") === bare(r.new.root) ? "Un peu partout" : g.path.split(/[\\/]/).filter(Boolean).pop() || g.path, sub: g.path, val: signed(g.delta), valSub: `${g.before_small ? "< 20 Mo" : fmt(g.before)} → ${g.after_small ? "< 20 Mo" : fmt(g.after)}`, cap: pct(Math.abs(g.delta), max), path: g.path, onclick: () => S.summary && g.path.toLowerCase().startsWith(S.summary.root.toLowerCase()) ? goPath(g.path) : reveal(g.path) }); el.querySelector(".val").classList.add(up ? "up" : "down"); box.append(el); });
     finish(box);
   };
   fill($("#histGrew"), r.grew, true); fill($("#histShrank"), r.shrank, false);
@@ -586,7 +586,7 @@ async function runSearch() {
   K.rows = []; K.sel = 0; const L = clear($("#spotList"));
   for (const [title, list] of groups) {
     L.append(h("div", { class: "sg" }, title));
-    for (const x of list) { const i = K.rows.length, el = h("div", { class: "sr", onclick: () => choose(i), onmousemove: () => pickRow(i, false) }, x.ext ? fileIcon(x.name, x.ext.cat, "small") : h("span", { class: "ic", style: x.color ? `background:${grad(x.color)};color:#fff` : "" }, icon(x.ic)), h("div", { style: "min-width:0" }, h("div", { class: "nm" }, x.name), h("div", { class: "sub" }, x.sub)), x.val ? h("b", {}, x.val) : null); el.tabIndex = -1; K.rows.push({ x, el }); L.append(el); }
+    for (const x of list) { const i = K.rows.length, el = h("div", { class: "sr", "data-path": x.path, onclick: () => choose(i), onmousemove: () => pickRow(i, false) }, x.ext ? fileIcon(x.name, x.ext.cat, "small") : h("span", { class: "ic", style: x.color ? `background:${grad(x.color)};color:#fff` : "" }, icon(x.ic)), h("div", { style: "min-width:0" }, h("div", { class: "nm" }, x.name), h("div", { class: "sub" }, x.sub)), x.val ? h("b", {}, x.val) : null); el.tabIndex = -1; K.rows.push({ x, el }); L.append(el); }
   }
   if (!K.rows.length) L.append(h("div", { class: "empty-note" }, S.summary ? `Rien ne correspond à « ${q} » dans cette analyse.` : "Lance une analyse pour chercher dans tes fichiers."));
   pickRow(0, true);
@@ -596,6 +596,29 @@ function choose(i, explorer) { const r = K.rows[i]; if (!r) return; closeSearch(
 $("#spotInput").addEventListener("input", () => { clearTimeout(K.t); K.t = setTimeout(runSearch, 110); });
 $("#spotBtn").onclick = openSearch;
 $("#spot").addEventListener("mousedown", e => { if (e.target.id === "spot") closeSearch(); });
+
+/* ------------------------------------------------------------------ clic droit : les mêmes choix partout où il y a un fichier ou un dossier */
+const closeMenu = () => $(".ctx")?.remove();
+function menu(e, path, dir) {
+  closeMenu();
+  const back = document.activeElement, act = (ic, label, run) => h("button", { role: "menuitem", onclick: () => { closeMenu(); run(); } }, icon(ic), label);
+  const m = h("div", { class: "ctx", role: "menu" }, h("div", { class: "ct", title: path }, path.split(/[\\/]/).filter(Boolean).pop() || path),
+    act("i-folder", "Ouvrir dans l'Explorateur", () => reveal(path)),
+    dir !== undefined && dir !== null ? act("i-map", "Voir sur la carte", () => goNode(+dir)) : null,
+    act("i-copy", "Copier le chemin", async () => toast(await copyText(path) ? "Chemin copié ✓" : "Copie impossible")));
+  document.body.append(m);
+  const r = m.getBoundingClientRect(), x = e.clientX || 200, y = e.clientY || 200;
+  m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + "px"; m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + "px";
+  m.addEventListener("keydown", k => {
+    const b = [...m.querySelectorAll("button")], i = b.indexOf(document.activeElement);
+    if (k.key === "Escape" || k.key === "Tab") { closeMenu(); back?.focus?.(); } else if (k.key === "ArrowDown") b[(i + 1) % b.length].focus(); else if (k.key === "ArrowUp") b[(i - 1 + b.length) % b.length].focus(); else return;
+    k.preventDefault(); k.stopPropagation();
+  });
+  m.querySelector("button").focus({ focusVisible: false });
+}
+addEventListener("contextmenu", e => { const t = e.target.closest?.("[data-path]"); if (!t || !t.dataset.path) return; e.preventDefault(); menu(e, t.dataset.path, t.dataset.dir); });
+addEventListener("mousedown", e => { if (!e.target.closest?.(".ctx")) closeMenu(); }, true);
+addEventListener("wheel", closeMenu, { passive: true }); addEventListener("blur", closeMenu); addEventListener("resize", closeMenu);
 
 /* ------------------------------------------------------------------ clavier */
 addEventListener("keydown", e => {

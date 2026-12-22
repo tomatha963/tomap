@@ -47,8 +47,10 @@ if errorlevel 1 (
 
 rem --- 3. Construction de l'exe
 echo  [3/3] Construction de Tomap.exe...
+set "NATIF="
+if exist "native\tomapscan.dll" set "NATIF=--add-binary native/tomapscan.dll;."
 ".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onefile --windowed ^
-  --name Tomap --icon icon.ico --add-data "web;web" --add-data "version.txt;." app.py >build.log 2>&1 || goto :fail
+  --name Tomap --icon icon.ico --add-data "web;web" --add-data "version.txt;." %NATIF% app.py >build.log 2>&1 || goto :fail
 copy /y "dist\Tomap.exe" "Tomap.exe" >nul
 echo.
 echo  ==============================================
