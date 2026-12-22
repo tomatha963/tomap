@@ -7,10 +7,6 @@ permissions:
 jobs:
   essai:
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        froid: [new, old]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,20 +15,10 @@ jobs:
       - name: Lecteur C
         shell: pwsh
         run: native/build.ps1
-      - name: Vitesse
-        shell: pwsh
-        run: |
-          python essai/bench.py ${{ matrix.froid }} 'C:\' 8 0.005
-          if ('${{ matrix.froid }}' -eq 'new') {
-            python essai/bench.py new 'C:\' 8 0.005
-            python essai/bench.py new 'C:\' 4 0.005
-            python essai/bench.py new 'C:\' 1 0.005
-            $env:TOMAP_NO_NATIVE = '1'
-            python essai/bench.py new 'C:\' 1 0.005
-          }
       - name: Tests
-        if: matrix.froid == 'new'
         shell: pwsh
         env:
           PYTHONUTF8: '1'
-        run: python -m unittest discover tests
+        run: |
+          pip install -q psutil
+          python -m unittest discover tests -v

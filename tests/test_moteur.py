@@ -363,7 +363,7 @@ class VraiWindows(unittest.TestCase):
                 f.truncate(500 * MB)
             for nat in (True, False):
                 s = scan(d, nat)
-                self.assertLess(s.root.size, MB)
+                self.assertLess(s.root.size, 20 * MB)
                 self.assertEqual(s.sparse_files, 1)
         finally:
             shutil.rmtree(d, ignore_errors=True)

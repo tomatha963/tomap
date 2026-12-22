@@ -62,6 +62,9 @@ $Rep.cpu = @(Get-CimInstance Win32_Processor | ForEach-Object {
 $bb = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
 $bios = Get-CimInstance Win32_BIOS | Select-Object -First 1
 $cs = Get-CimInstance Win32_ComputerSystem
+$chassis = @(Get-CimInstance Win32_SystemEnclosure | ForEach-Object { $_.ChassisTypes })
+$Rep.laptop = [bool](($cs.PCSystemType -eq 2) -or (@($chassis | Where-Object { $_ -in 8, 9, 10, 11, 12, 14, 30, 31, 32 }).Count -gt 0) -or (@(Get-CimInstance Win32_Battery).Count -gt 0))
+$Rep.model = (S ("" + $cs.Manufacturer + " " + $cs.Model))
 $Rep.board = [ordered]@{ maker = (S $bb.Manufacturer); model = (S $bb.Product); bios = (S $bios.SMBIOSBIOSVersion); bios_date = (D $bios.ReleaseDate); auto_pagefile = $cs.AutomaticManagedPagefile }
 $Rep.power = Grab { (powercfg /getactivescheme) -join ' ' }
 $Rep.fast_startup = Grab { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power').HiberbootEnabled }
@@ -88,7 +91,7 @@ if ($pd.Count -gt 0) {
     $rel = Grab { $p | Get-StorageReliabilityCounter }
     $letters = @(Grab { Get-Partition -DiskNumber $id | Where-Object { "$($_.DriveLetter)" -match '^[A-Za-z]$' } | ForEach-Object { "$($_.DriveLetter):" } })
     $w = $dd | Where-Object { $_.Index -eq $id } | Select-Object -First 1
-    [ordered]@{ id = $id; name = (S $p.FriendlyName); media = (S $p.MediaType); bus = (S $p.BusType); size = [int64]$p.Size; health = (S $p.HealthStatus); op = (S $p.OperationalStatus); spindle = $p.SpindleSpeed; system = ($id -eq $sysDisk); letters = $letters; smart = (S $w.Status); temp = $rel.Temperature; temp_max = $rel.TemperatureMax; wear = $rel.Wear; read_err = $rel.ReadErrorsTotal; write_err = $rel.WriteErrorsTotal; hours = $rel.PowerOnHours }
+    [ordered]@{ id = $id; name = (S $p.FriendlyName); media = (S $p.MediaType); bus = (S $p.BusType); size = [int64]$p.Size; health = (S $p.HealthStatus); op = (S $p.OperationalStatus); spindle = $p.SpindleSpeed; system = ($id -eq $sysDisk); letters = $letters; smart = (S $w.Status); temp = $rel.Temperature; temp_max = $rel.TemperatureMax; wear = $rel.Wear; read_err = $rel.ReadErrorsUncorrected; write_err = $rel.WriteErrorsUncorrected; hours = $rel.PowerOnHours }
   })
 } else {
   $Rep.disks = @($dd | ForEach-Object { [ordered]@{ id = [int]$_.Index; name = (S $_.Model); media = ''; bus = (S $_.InterfaceType); size = [int64]$_.Size; health = ''; smart = (S $_.Status); system = ($_.Index -eq $sysDisk); letters = @() } })
@@ -126,7 +129,7 @@ function Ev($h, $max) {
   @(Get-WinEvent -FilterHashtable $h -MaxEvents $max | ForEach-Object {
     $m = (S $_.Message); if ($m.Length -gt 400) { $m = $m.Substring(0, 400) }
     $app = ''; if ($_.Id -eq 1000 -or $_.Id -eq 1002) { try { $app = S $_.Properties[0].Value } catch {} }
-    [ordered]@{ t = (D $_.TimeCreated); id = $_.Id; src = (S $_.ProviderName); msg = $m; app = $app }
+    [ordered]@{ t = (D $_.TimeCreated); id = $_.Id; lvl = [int]$_.Level; src = (S $_.ProviderName); msg = $m; app = $app }
   })
 }
 $Rep.ev_crash = Ev @{ LogName = 'System'; Id = 41, 6008, 1001; StartTime = $since } 40
@@ -154,6 +157,9 @@ $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 while ($true) {
   $o = [ordered]@{ t = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+  $d = @{}
+  foreach ($x in @(Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk)) { if ($x.Name -ne '_Total') { $d['PhysicalDrive' + ($x.Name -split ' ')[0]] = 100 - [math]::Min(100, [double]$x.PercentIdleTime) } }
+  if ($d.Count) { $o.disks = $d }
   $p = Get-CimInstance Win32_PerfFormattedData_Counters_ProcessorInformation -Filter "Name='_Total'"
   if ($p) { $o.perf = $p.PercentProcessorPerformance; $o.freq = $p.ProcessorFrequency }
   $g = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -Filter "Name LIKE '%engtype_3D%'")
@@ -206,6 +212,52 @@ def _parse_time(s):
         return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
     except Exception:
         return None
+
+
+# --------------------------------------------------------------------------- écrans
+def displays():
+    """Fréquence actuelle et maximale de chaque écran, à sa définition actuelle."""
+    if not IS_WIN:
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    class DISPLAY_DEVICE(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("DeviceName", wintypes.WCHAR * 32), ("DeviceString", wintypes.WCHAR * 128),
+                    ("StateFlags", wintypes.DWORD), ("DeviceID", wintypes.WCHAR * 128), ("DeviceKey", wintypes.WCHAR * 128)]
+
+    class DEVMODE(ctypes.Structure):
+        _fields_ = [("dmDeviceName", wintypes.WCHAR * 32), ("dmSpecVersion", wintypes.WORD), ("dmDriverVersion", wintypes.WORD),
+                    ("dmSize", wintypes.WORD), ("dmDriverExtra", wintypes.WORD), ("dmFields", wintypes.DWORD), ("pos", ctypes.c_long * 2),
+                    ("dmDisplayOrientation", wintypes.DWORD), ("dmDisplayFixedOutput", wintypes.DWORD), ("color", ctypes.c_short * 5),
+                    ("dmFormName", wintypes.WCHAR * 32), ("dmLogPixels", wintypes.WORD), ("dmBitsPerPel", wintypes.DWORD),
+                    ("dmPelsWidth", wintypes.DWORD), ("dmPelsHeight", wintypes.DWORD), ("dmDisplayFlags", wintypes.DWORD),
+                    ("dmDisplayFrequency", wintypes.DWORD), ("rest", wintypes.DWORD * 8)]
+    u = ctypes.windll.user32
+    out, i = [], 0
+    while True:
+        a = DISPLAY_DEVICE(cb=ctypes.sizeof(DISPLAY_DEVICE))
+        if not u.EnumDisplayDevicesW(None, i, ctypes.byref(a), 0):
+            break
+        i += 1
+        if not a.StateFlags & 1:          # pas relié au bureau
+            continue
+        m = DISPLAY_DEVICE(cb=ctypes.sizeof(DISPLAY_DEVICE))
+        u.EnumDisplayDevicesW(a.DeviceName, 0, ctypes.byref(m), 0)
+        cur = DEVMODE(dmSize=ctypes.sizeof(DEVMODE))
+        if not u.EnumDisplaySettingsW(a.DeviceName, -1, ctypes.byref(cur)):
+            continue
+        best, j = cur.dmDisplayFrequency, 0
+        while True:
+            md = DEVMODE(dmSize=ctypes.sizeof(DEVMODE))
+            if not u.EnumDisplaySettingsW(a.DeviceName, j, ctypes.byref(md)):
+                break
+            j += 1
+            if (md.dmPelsWidth, md.dmPelsHeight) == (cur.dmPelsWidth, cur.dmPelsHeight):
+                best = max(best, md.dmDisplayFrequency)
+        out.append({"name": m.DeviceString or "Écran %d" % (len(out) + 1), "gpu": a.DeviceString, "w": cur.dmPelsWidth, "h": cur.dmPelsHeight,
+                    "hz": cur.dmDisplayFrequency, "max_hz": best, "primary": bool(a.StateFlags & 4)})
+    return out
 
 
 # --------------------------------------------------------------------------- données « en ce moment »
@@ -274,6 +326,7 @@ class CheckupJob:
         self.finished = None
         self.data = None
         self.findings = None
+        self.previous = None
         self.error = None
 
     def start(self):
@@ -300,10 +353,16 @@ class CheckupJob:
                 self.step = "sys"
                 data = _fallback_snapshot()
             self.step = "live"
+            if "displays" not in data:
+                try:
+                    data["displays"] = displays()
+                except Exception:
+                    data["displays"] = []
             data["live"] = live_snapshot()
             data["time"] = time.time()
             self.data = data
             self.findings = analyze(data)
+            self.previous = compare_with_last(data, self.findings)
             self.state = "done"
         except Exception as exc:
             self.error = str(exc)
@@ -358,8 +417,32 @@ class CheckupJob:
     def result(self):
         if self.state != "done":
             return {"state": self.state}
-        return {"state": "done", "data": self.data, "findings": self.findings, "score": score(self.findings),
+        return {"state": "done", "data": self.data, "findings": self.findings, "score": score(self.findings), "previous": self.previous,
                 "duration": (self.finished or time.time()) - self.started}
+
+
+# --------------------------------------------------------------------------- suivi d'un check-up à l'autre
+def compare_with_last(data, findings):
+    """Garde le résultat et le compare au précédent : ce qui est réglé, ce qui est nouveau."""
+    import paths
+    p = os.path.join(paths.app_dir(), "check-ups.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            log = json.load(f)
+    except (OSError, ValueError):
+        log = []
+    now = {"time": data.get("time"), "score": score(findings), "admin": bool(data.get("admin")),
+           "issues": {f["key"] or f["title"]: f["title"] for f in findings if f["sev"] in ("bad", "warn")}}
+    prev = log[-1] if log else None
+    try:
+        paths.write_atomic(p, json.dumps((log + [now])[-60:], ensure_ascii=False).encode("utf-8"))
+    except OSError:
+        pass
+    if not prev:
+        return None
+    return {"time": prev["time"], "score": prev["score"],
+            "fixed": [t for k, t in prev["issues"].items() if k not in now["issues"]],
+            "new": [t for k, t in now["issues"].items() if k not in prev["issues"]]}
 
 
 # --------------------------------------------------------------------------- analyse
@@ -376,8 +459,19 @@ POWER = {
 }
 
 
+# Réglage de Windows à ouvrir pour chaque constat : (cible de server.OPEN_TARGETS, texte du bouton)
+SETTINGS = {
+    "sys_full": ("storage", "Ouvrir le stockage"), "ram_full": ("taskmgr", "Gestionnaire des tâches"), "pagefile": ("performance", "Options de performances"),
+    "power_saver": ("power", "Ouvrir l'alimentation"), "hz": ("display", "Ouvrir l'affichage"), "drivers": ("devices", "Gestionnaire de périphériques"),
+    "startup_many": ("startup", "Applis de démarrage"), "startup_some": ("startup", "Applis de démarrage"), "boot_slow": ("startup", "Applis de démarrage"),
+    "reboot": ("update", "Windows Update"), "av_multi": ("apps", "Applis installées"), "av_heavy": ("apps", "Applis installées"), "app_crash": ("apps", "Applis installées"),
+    "rec_cpu": ("taskmgr", "Gestionnaire des tâches"), "rec_ram": ("taskmgr", "Gestionnaire des tâches"),
+}
+
+
 def F(sev, area, title, detail, fix=None, key=None):
-    return {"sev": sev, "area": area, "title": title, "detail": detail, "fix": fix, "key": key}
+    o = SETTINGS.get(key)
+    return {"sev": sev, "area": area, "title": title, "detail": detail, "fix": fix, "key": key, "open": o[0] if o else None, "open_label": o[1] if o else None}
 
 
 def fmt(b):
@@ -435,6 +529,30 @@ def disk_kind(d):
     return "?"
 
 
+def disk_errors(d):
+    """Vraies erreurs de disque. Windows écrit aussi dans ce journal des messages rassurants (« le volume est sain »,
+    événement 98) et le retrait d'une clé USB (157) : ils ne comptent pas."""
+    return [e for e in as_list(d.get("ev_disk"))
+            if re.search(r"disk|stor|ahci|nvme|iastor|ntfs|volmgr|partmgr", e.get("src") or "", re.I)
+            and e.get("id") not in (98, 157) and (e.get("lvl") or 2) <= 3]
+
+
+def blue_screens(d):
+    """L'événement 1001 sert aussi à d'autres composants (réseau…) : seul le rapport d'erreur système est un écran bleu."""
+    return [e for e in as_list(d.get("ev_crash")) if e.get("id") == 1001 and re.search(r"WER-SystemErrorReporting|BugCheck", e.get("src") or "", re.I)]
+
+
+def hard_stops(d):
+    """Arrêts brutaux : Windows en note souvent deux traces (41 et 6008) pour un seul arrêt."""
+    out, last = [], None
+    evs = [(e, _parse_time(e.get("t")) or 0) for e in as_list(d.get("ev_crash")) if e.get("id") in (41, 6008)]
+    for e, t in sorted(evs, key=lambda x: -x[1]):
+        if last is None or abs(last - t) > 600 or not t:
+            out.append(e)
+            last = t
+    return out
+
+
 def analyze(d):
     out = []
     add = out.append
@@ -445,6 +563,7 @@ def analyze(d):
     gpus = as_list(d.get("gpus"))
     live = d.get("live") or {}
     now = d.get("time") or time.time()
+    laptop = bool(d.get("laptop"))
 
     # ---- disque système
     sysd = next((x for x in disks if x.get("system")), None)
@@ -465,7 +584,7 @@ def analyze(d):
         if (x.get("wear") or 0) >= 80:
             bad.append("usure %s %%" % x["wear"])
         if (x.get("read_err") or 0) > 0 or (x.get("write_err") or 0) > 0:
-            bad.append("%s erreurs de lecture/écriture" % ((x.get("read_err") or 0) + (x.get("write_err") or 0)))
+            bad.append("%s erreurs de lecture/écriture non corrigées" % ((x.get("read_err") or 0) + (x.get("write_err") or 0)))
         if bad:
             add(F("bad", "Disque", "Le disque « %s » montre des signes de faiblesse" % x.get("name", "?"), " · ".join(bad) + ".",
                   "Sauvegarde ce qui compte dessus dès maintenant, puis prévois de le remplacer.", "disk_health"))
@@ -473,9 +592,9 @@ def analyze(d):
             add(F("warn", "Disque", "Le disque « %s » chauffe (%s °C)" % (x.get("name", "?"), x["temp"]),
                   "Au-delà de 65-70 °C un SSD ralentit pour se protéger.", "Vérifie le flux d'air du boîtier ou ajoute un dissipateur au NVMe.", "disk_temp"))
 
-    evd = [e for e in as_list(d.get("ev_disk")) if re.search(r"disk|stor|ahci|nvme|iastor|ntfs|volmgr|partmgr", e.get("src", ""), re.I)]
+    evd = disk_errors(d)
     if evd:
-        srcs = sorted({e.get("src") for e in evd})
+        srcs = sorted({e.get("src") or "?" for e in evd})
         add(F("bad" if len(evd) >= 3 else "warn", "Disque", "%d erreur%s de disque dans les journaux (14 jours)" % (len(evd), "s" if len(evd) > 1 else ""),
               "Windows a signalé des blocs illisibles ou des disques qui ne répondaient plus (%s). Ça provoque exactement des gels de quelques secondes." % ", ".join(srcs),
               "Rebranche ou change le câble SATA (et sa prise d'alimentation), puis surveille si les erreurs reviennent. Si oui, le disque est en fin de vie.", "disk_events"))
@@ -496,7 +615,7 @@ def analyze(d):
     if total:
         g = total / GB
         if g < 7.5:
-            add(F("bad", "Mémoire", "Seulement %.0f Go de mémoire vive" % g, "En 2026, Windows et un navigateur en prennent déjà 5-6 Go : le PC passe son temps à utiliser le disque à la place.", "Passe à 16 Go (2 × 8 Go).", "ram_low"))
+            add(F("bad", "Mémoire", "Seulement %.0f Go de mémoire vive" % g, "Windows et un navigateur en prennent déjà 5-6 Go : le PC passe son temps à utiliser le disque à la place.", "Passe à 16 Go (2 × 8 Go).", "ram_low"))
         elif g < 15:
             add(F("warn", "Mémoire", "%.0f Go de mémoire vive : c'est juste pour jouer" % g, "Les jeux récents + Discord + navigateur dépassent souvent 8 Go, ce qui cause des saccades.", "16 Go (2 × 8 Go) est le minimum confortable.", "ram_mid"))
     if sticks:
@@ -521,7 +640,7 @@ def analyze(d):
             add(F("info", "Mémoire", "RAM d'entrée de gamme (%d MT/s)" % sp,
                   "Les barrettes sont conçues pour %d MT/s : il n'y a pas de profil XMP à activer. Pour un processeur récent, c'est une mémoire lente qui coûte quelques FPS, sans être une cause de gros ralentissements." % rated,
                   "Si un jour tu veux gagner un peu en jeu : un kit 2 × 16 Go %s à 3200 ou 3600 MT/s." % ddr, "ram_slow"))
-        elif sp and ((rated and rated - sp >= 200) or (base and sp <= base and not rated)):
+        elif not laptop and sp and ((rated and rated - sp >= 200) or (base and sp <= base and not rated)):   # pas de réglage XMP sur un portable
             msg = "La RAM tourne à %d MT/s" % sp + (" alors que les barrettes sont prévues pour %d MT/s." % rated if rated > sp else ", la vitesse de base en %s." % ddr)
             add(F("warn", "Mémoire", "Profil XMP / EXPO probablement pas activé",
                   msg + " C'est un oubli très fréquent sur un PC monté soi-même : la mémoire reste en mode lent par défaut.",
@@ -549,8 +668,8 @@ def analyze(d):
               "Paramètres › Système › Alimentation : choisis « Performances équilibrées » ou « Meilleures performances ».", "power_saver"))
     temps = [t for t in as_list(d.get("thermal")) if isinstance(t, (int, float)) and 0 < t < 130]
     if temps and max(temps) >= 90:
-        add(F("bad", "Processeur", "Température très élevée (%.0f °C)" % max(temps), "Le processeur ralentit fortement pour ne pas griller.",
-              "Vérifie que le ventirad est bien fixé, que le film plastique sous le radiateur a été retiré et qu'il y a de la pâte thermique.", "temp_high"))
+        add(F("warn", "Processeur", "Température élevée signalée par la carte mère (%.0f °C)" % max(temps), "Cette sonde n'est pas toujours fiable, mais si elle dit vrai, le processeur ralentit pour ne pas griller.",
+              "Vérifie la vraie température avec HWiNFO. Si elle dépasse 90 °C : ventilateurs encrassés, ventirad mal fixé ou pâte thermique à refaire.", "temp_high"))
 
     # ---- carte graphique
     disc = [x for x in gpus if DISCRETE.search(x.get("name", ""))]
@@ -560,7 +679,7 @@ def analyze(d):
         add(F("bad", "Graphismes", "Aucun pilote graphique installé", "Windows utilise « %s » : pas d'accélération, tout rame et les jeux saccadent." % basic[0]["name"],
               "Installe le pilote de ta carte graphique depuis le site NVIDIA, AMD ou Intel.", "gpu_basic"))
     on = lambda x: (x.get("hres") or 0) > 0
-    if disc and integ and not any(on(x) for x in disc) and any(on(x) for x in integ):
+    if not laptop and disc and integ and not any(on(x) for x in disc) and any(on(x) for x in integ):
         add(F("bad", "Graphismes", "L'écran semble branché sur la carte mère",
               "L'affichage passe par « %s » (le processeur) au lieu de « %s ». La carte graphique ne sert alors presque à rien." % (integ[0]["name"], disc[0]["name"]),
               "Branche le câble de l'écran sur les prises de la carte graphique (en bas du boîtier, à l'horizontale), pas sur celles près des ports USB.", "gpu_mobo"))
@@ -570,11 +689,15 @@ def analyze(d):
             add(F("warn", "Graphismes", "Pilote graphique ancien", "Pilote de « %s » daté du %s." % (x["name"], datetime.fromtimestamp(t).strftime("%d/%m/%Y")),
                   "Mets-le à jour (GeForce Experience / NVIDIA App, AMD Adrenalin ou Intel).", "gpu_old"))
             break
-    cur_hz = max([g.get("hz") or 0 for g in gpus] or [0])
-    max_hz = max([m.get("max_hz") or 0 for m in as_list(d.get("monitors"))] or [0])
-    if max_hz >= 100 and 0 < cur_hz <= max_hz - 20:
-        add(F("warn", "Graphismes", "L'écran tourne à %d Hz au lieu de %d Hz" % (cur_hz, max_hz), "L'image paraît saccadée même quand le jeu tourne bien.",
-              "Paramètres › Affichage › Affichage avancé › Fréquence d'actualisation : choisis la plus haute. Utilise un câble DisplayPort si possible.", "hz"))
+    scr = as_list(d.get("displays"))
+    if not scr:      # ancienne méthode, moins précise
+        scr = [{"name": "", "hz": max([g.get("hz") or 0 for g in gpus] or [0]), "max_hz": max([m.get("max_hz") or 0 for m in as_list(d.get("monitors"))] or [0])}]
+    slow = [x for x in scr if (x.get("max_hz") or 0) >= 75 and 0 < (x.get("hz") or 0) <= x["max_hz"] - 14]
+    for x in slow:
+        nm = x.get("name") or ""
+        nm = "" if re.search(r"generic|générique|pnp", nm, re.I) else nm
+        add(F("warn", "Graphismes", "L'écran%s tourne à %d Hz au lieu de %d Hz" % (" « %s »" % nm if nm else "", x["hz"], x["max_hz"]), "L'image paraît saccadée même quand le jeu tourne bien.",
+              "Dans l'affichage avancé, choisis cet écran puis la fréquence d'actualisation la plus haute. Utilise un câble DisplayPort si possible.", "hz"))
 
     # ---- pilotes
     bad_dev = [x for x in as_list(d.get("bad_devices")) if x.get("code") not in (22, 45)]
@@ -595,14 +718,14 @@ def analyze(d):
         ms = int(boots[0]["boot_ms"])
         if ms >= 90000:
             add(F("bad" if ms >= 150000 else "warn", "Démarrage", "Dernier démarrage : %d s" % (ms // 1000),
-                  "Un PC avec SSD devrait être prêt en 20-40 s.", "Regarde les programmes qui ralentissent le démarrage plus bas.", "boot_slow"))
+                  "Un PC avec SSD devrait être prêt en 20-40 s.", "Regarde plus bas les programmes qui ralentissent le démarrage.", "boot_slow"))
     if d.get("fast_startup") == 1 and live.get("boot") and now - live["boot"] > 5 * 86400:
         add(F("info", "Démarrage", "Le PC n'a pas vraiment redémarré depuis %d jours" % ((now - live["boot"]) // 86400),
               "Avec le « démarrage rapide », « Arrêter » ne vide pas vraiment la mémoire : les soucis s'accumulent.", "Fais « Redémarrer » (pas Arrêter) de temps en temps.", "uptime"))
 
     # ---- stabilité
-    bsod = [e for e in as_list(d.get("ev_crash")) if e.get("id") == 1001]
-    kp = [e for e in as_list(d.get("ev_crash")) if e.get("id") in (41, 6008)]
+    bsod = blue_screens(d)
+    kp = hard_stops(d)
     if bsod:
         add(F("bad", "Stabilité", "%d écran%s bleu%s en 14 jours" % (len(bsod), "s" if len(bsod) > 1 else "", "s" if len(bsod) > 1 else ""), _first_msg(bsod),
               "Souvent : RAM instable (XMP trop agressif, barrettes mélangées), pilote ou alimentation.", "bsod"))
@@ -741,6 +864,12 @@ class Recorder:
                                    "lat": round(busy_ms / ops, 1) if ops else 0.0,
                                    "mbs": round(byts / dt / 1048576, 2), "ops": int(ops / dt)}
                 last_disk = cur
+                # psutil additionne des attentes qui se chevauchent (un SSD paraît vite « à 100 % ») :
+                # quand Windows donne le vrai temps d'inactivité, c'est lui qui fait foi.
+                real = self.counters.get("disks") if now - self.counters.get("_at", 0) < 4 else None
+                for name, v in (real or {}).items():
+                    if name in disks and isinstance(v, (int, float)):
+                        disks[name]["busy"] = round(max(0.0, min(100.0, float(v))), 1)
                 s["disks"] = disks
                 s["disk"] = max([v["busy"] for v in disks.values()] or [0])
                 # compteurs Windows (bridage CPU, GPU)
@@ -907,6 +1036,9 @@ def report(job, rec=None):
     if job and job.state == "done":
         d = job.data
         w("## Constats automatiques (score %d/100)" % score(job.findings))
+        if job.previous:
+            pv = job.previous
+            w("_Check-up précédent du %s : %d/100. Réglé depuis : %s. Nouveau : %s._" % (_d(pv["time"]), pv["score"], ", ".join(pv["fixed"]) or "rien", ", ".join(pv["new"]) or "rien"))
         for f in job.findings:
             w("- %s **%s** — %s%s" % (sev_lbl[f["sev"]], f["title"], f["detail"], (" → " + f["fix"]) if f.get("fix") else ""))
         w("")
@@ -933,8 +1065,9 @@ def report(job, rec=None):
             w("- Volume %s : %s libres sur %s (%s)" % (v.get("letter"), fmt(v.get("free")), fmt(v.get("size")), v.get("fs")))
         for g in as_list(d.get("gpus")):
             w("- GPU : %s · pilote %s du %s · affichage %sx%s @ %s Hz · état %s" % (g.get("name"), g.get("driver"), (g.get("driver_date") or "")[:10], g.get("hres"), g.get("vres"), g.get("hz"), g.get("status")))
-        for m in as_list(d.get("monitors")):
-            w("- Écran : fréquence max supportée %s Hz" % m.get("max_hz"))
+        for m in as_list(d.get("displays")):
+            w("- Écran : %s · %sx%s à %s Hz (max %s Hz) · sur %s" % (m.get("name"), m.get("w"), m.get("h"), m.get("hz"), m.get("max_hz"), m.get("gpu")))
+        w("- Type : %s" % ("PC portable" if d.get("laptop") else "PC fixe") + (" · %s" % d["model"] if d.get("model") else ""))
         w("- Mode d'alimentation : %s" % (d.get("power") or "?").strip())
         w("- Démarrage rapide : %s · redémarrage en attente : %s" % ({1: "activé", 0: "désactivé"}.get(d.get("fast_startup"), "?"), "oui" if d.get("reboot_pending") else "non"))
         w("- Antivirus : %s" % (", ".join("%s (état %s)" % (a.get("name"), a.get("state")) for a in as_list(d.get("av"))) or "?"))
@@ -1009,7 +1142,8 @@ def report(job, rec=None):
 
 
 def save_report(text):
-    base = os.path.join(os.path.expanduser("~"), "Documents", "Tomap")
+    from report import documents_dir
+    base = os.path.join(documents_dir(), "Tomap")
     os.makedirs(base, exist_ok=True)
     path = os.path.join(base, "Check-up %s.md" % time.strftime("%Y-%m-%d %H%M"))
     with open(path, "w", encoding="utf-8") as f:
@@ -1017,16 +1151,18 @@ def save_report(text):
     return path
 
 
-def relaunch_as_admin():
+def relaunch_as_admin(extra=("--checkup",)):
     """Relance Tomap avec les droits administrateur (Windows affiche sa demande de confirmation)."""
     if not IS_WIN:
         raise RuntimeError("Windows uniquement")
     import ctypes
+    q = lambda a: '"%s"' % (a + "\\" if a.endswith("\\") else a)     # « "C:\" » couperait la ligne de commande : le dernier \ est doublé
+    extra = list(extra)
     if getattr(sys, "frozen", False):
-        exe, params = sys.executable, " ".join('"%s"' % a for a in sys.argv[1:] + ["--checkup"])
+        exe, params = sys.executable, " ".join(q(a) for a in extra)
     else:
         exe = sys.executable.replace("python.exe", "pythonw.exe") if sys.executable.lower().endswith("python.exe") else sys.executable
-        params = " ".join('"%s"' % a for a in [os.path.abspath(sys.argv[0])] + sys.argv[1:] + ["--checkup"])
+        params = " ".join(q(a) for a in [os.path.abspath(sys.argv[0])] + extra)
     # même précaution que pour les mises à jour : le nouvel exe ne doit pas hériter des variables de PyInstaller
     for k in [k for k in os.environ if k.upper().startswith(("_PYI", "_MEI"))]:
         os.environ.pop(k, None)
