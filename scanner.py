@@ -1,7 +1,7 @@
 """Moteur d'analyse de Tomap : parcourt un disque en lecture seule et agrège les tailles.
 
 Deux temps :
-1. plusieurs lecteurs listent les dossiers en parallèle (l'essentiel du temps se passe à attendre Windows) ;
+1. un lecteur en C (native/tomapscan.c) liste les dossiers en parallèle, Python les classe au fur et à mesure ;
 2. un seul passage, des feuilles vers la racine, additionne le tout.
 """
 import gzip
@@ -11,13 +11,12 @@ import os
 import re
 import shutil
 import stat
-import sys
 import threading
 import time
-from collections import deque
 
+import native
 import paths
-from rules import CATEGORIES, RULES_VERSION, classify_dir, classify_file, classify_path
+from rules import CATEGORIES, EXT_CATS, RULES_VERSION, classify_dir, classify_file, classify_path
 
 IS_WIN = os.name == "nt"
 
@@ -126,9 +125,9 @@ class Node:
 
 
 class _Tally:
-    """Compteurs d'un lecteur (chacun a les siens : pas de verrou dans la boucle chaude)."""
+    """Compteurs tenus pendant la lecture."""
     __slots__ = ("files", "dirs", "bytes", "denied", "denied_paths", "links", "cloud_files", "cloud_bytes",
-                 "sparse_files", "sparse_saved", "slack", "ext", "cat", "big", "hard", "buckets", "current")
+                 "sparse_files", "sparse_saved", "slack", "ext", "cat", "big", "hard", "buckets", "node")
 
     def __init__(self):
         self.files = self.dirs = self.bytes = self.denied = self.links = 0
@@ -139,7 +138,7 @@ class _Tally:
         self.big = []            # (taille, nom, dernier changement, catégorie, dossier)
         self.hard = []           # fichiers à plusieurs noms : comptés une seule fois, à la fin
         self.buckets = {}        # dossier de premier niveau -> octets (aperçu en direct)
-        self.current = ""
+        self.node = None         # dossier en cours
 
 
 class Scan:
@@ -152,7 +151,8 @@ class Scan:
         self.finished = None
         self.duration = 0
         self.restored = False        # rouverte depuis le disque
-        self.workers = workers or max(4, min(12, (os.cpu_count() or 4)))
+        self.workers = workers or 8
+        self.engine = "natif"
         self.files = self.dirs = self.bytes = 0
         self.denied = self.links = 0
         self.denied_paths = []
@@ -172,7 +172,6 @@ class Scan:
         self.expected = None         # octets utilisés sur le disque (barre de progression)
         self._summary = None
         self._tallies = []
-        self._id_lock = threading.Lock()
         if is_drive_root(root_path):
             try:
                 self.expected = shutil.disk_usage(root_path).used
@@ -213,53 +212,124 @@ class Scan:
             self.state = "error"
 
     def _walk(self):
-        shared = deque([(self.root, self.root_path, None)])
-        cond = threading.Condition()
-        ctl = {"idle": 0, "over": False, "error": None}
-        n_workers = self.workers
-        self._tallies = [_Tally() for _ in range(n_workers)]
+        w = _Tally()
+        self._tallies = [w]
+        if native.library() is not None:
+            return self._walk_native(w)
+        # Secours en Python, un seul lecteur : plusieurs fils se gêneraient entre eux.
+        self.engine = "python"
+        stack = [(self.root, self.root_path, None)]
+        while stack and not self.cancel:
+            node, path, bucket = stack.pop()
+            stack.extend(reversed(self._list(w, node, path, bucket)))
 
-        def reader(tally):
-            local = []
-            try:
-                while not self.cancel:
-                    if not local:
-                        with cond:
-                            ctl["idle"] += 1
-                            while not shared:
-                                if ctl["idle"] == n_workers or ctl["over"] or self.cancel:
-                                    ctl["over"] = True
-                                    cond.notify_all()
-                                    return
-                                cond.wait(0.25)
-                            ctl["idle"] -= 1
-                            local.append(shared.popleft())
-                    node, path, bucket = local.pop()
-                    local.extend(self._list(tally, node, path, bucket))
-                    # Des lecteurs attendent : on leur cède les dossiers les plus hauts (les plus gros sous-arbres)
-                    if ctl["idle"] and len(local) > 1:
-                        half = len(local) // 2
-                        with cond:
-                            shared.extend(local[:half])
-                            cond.notify(min(half, n_workers))
-                        del local[:half]
-            except Exception as exc:  # pragma: no cover
-                with cond:
-                    ctl["error"] = exc
-                    ctl["over"] = True
-                    cond.notify_all()
-
-        threads = [threading.Thread(target=reader, args=(t,), daemon=True) for t in self._tallies]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        if ctl["error"]:
-            raise ctl["error"]
+    def _walk_native(self, w):
+        """Le lecteur en C liste les dossiers en parallèle ; ici on les classe au fur et à mesure."""
+        self.engine = "natif"
+        nodes, ext_stats, cat_stats, buckets, big = self.nodes, w.ext, w.cat, w.buckets, w.big
+        lows = {0: self.root_path.lower().rstrip("\\/")}     # chemins en minuscules des dossiers dont on attend le contenu
+        tops = {}                                            # numéro de dossier -> dossier de premier niveau
+        splitext = os.path.splitext
+        windir = os.environ.get("SystemRoot", r"C:\Windows") if IS_WIN else None
+        for h, q, u, names in native.read_dirs(self.root_path, windir, self.workers, self._cluster, lambda: self.cancel):
+            nid, flags, first, nsub, nfile, next_, nhard = h[1], h[2], h[3], h[4], h[5], h[6], h[7]
+            node = nodes[nid]
+            low = lows.pop(nid)
+            w.node = node
+            w.links += h[8]
+            w.cloud_files += h[9]
+            w.sparse_files += h[10]
+            w.cloud_bytes += h[12]
+            w.sparse_saved += h[13]
+            w.slack += h[14]
+            if flags & 1:
+                node.denied = True
+                w.denied += 1
+                if len(w.denied_paths) < 300:
+                    w.denied_paths.append(node.path())
+            dir_cat = node.cat
+            total = count = 0
+            newest = h[11]
+            mix = {}
+            if nfile:
+                files = []
+                for j in range(nfile):
+                    size, last, name = q[j], u[j], names[nsub + j]
+                    nl = name.lower()
+                    ext = splitext(nl)[1]
+                    cat = classify_file(nl, ext, dir_cat)
+                    if last > newest:
+                        newest = last
+                    total += size
+                    files.append((size, name, last))
+                    mix[cat] = mix.get(cat, 0) + size
+                    s = ext_stats.get(ext)
+                    if s is None:
+                        ext_stats[ext] = [size, 1]
+                    else:
+                        s[0] += size
+                        s[1] += 1
+                    c = cat_stats.get(cat)
+                    if c is None:
+                        cat_stats[cat] = [size, 1]
+                    else:
+                        c[0] += size
+                        c[1] += 1
+                    if size >= DUPE_MIN_SIZE:
+                        big.append((size, name, last, cat, node))
+                count = nfile
+                files.sort(reverse=True)
+                if nfile > KEEP_FILES_PER_DIR:
+                    kept = files[:KEEP_FILES_PER_DIR]
+                    node.other_count = nfile - KEEP_FILES_PER_DIR
+                    node.other_size = total - sum(f[0] for f in kept)
+                    files = kept
+                node.files = files
+            for j in range(nfile, nfile + next_):         # petits fichiers, regroupés par extension
+                size, n, ext = q[j], u[j], names[nsub + j]
+                cat = dir_cat or EXT_CATS.get(ext, OTHER)
+                total += size
+                count += n
+                node.other_count += n
+                node.other_size += size
+                mix[cat] = mix.get(cat, 0) + size
+                s = ext_stats.setdefault(ext, [0, 0])
+                s[0] += size
+                s[1] += n
+                c = cat_stats.setdefault(cat, [0, 0])
+                c[0] += size
+                c[1] += n
+            if nhard:
+                a, dev, sxs = nfile + next_, h[16], "winsxs" in low
+                for j in range(a, a + nhard):
+                    name = names[nsub + j]
+                    nl = name.lower()
+                    ext = splitext(nl)[1]
+                    w.hard.append(((dev, q[j + nhard]), q[j], name, u[j], classify_file(nl, ext, dir_cat), ext, node, sxs))
+            if count:
+                node.size, node.nfiles, node.last, node.mix = total, count, newest, mix
+                w.files += count
+                w.bytes += total
+            bucket = tops.pop(nid, None)
+            if bucket is not None and total:
+                buckets[bucket] = buckets.get(bucket, 0) + total
+            if nsub:
+                w.dirs += nsub
+                depth = node.depth + 1
+                made = []
+                for j in range(nsub):
+                    name = names[j]
+                    p = low + os.sep + name.lower()
+                    c = Node(first + j, name, node, depth, classify_dir(p, dir_cat))
+                    made.append(c)
+                    lows[first + j] = p
+                    tops[first + j] = bucket if bucket is not None else c
+                nodes.extend(made)
+                node.children = made
 
     def _list(self, w, node, path, bucket):
         """Liste un dossier ; renvoie ses sous-dossiers à parcourir."""
-        w.current = path
+        w.node = node
         dir_cat = node.cat
         try:
             it = os.scandir(long_path(path))
@@ -301,16 +371,16 @@ class Scan:
                     continue
                 size = st.st_size
                 name = e.name
+                if attrs & CLOUD_MASK:       # OneDrive, « en ligne uniquement » : ne prend pas de place ici
+                    w.cloud_files += 1
+                    w.cloud_bytes += size
+                    continue
                 if attrs & (ATTR_SPARSE | ATTR_COMPRESSED):
                     real = real_size(long_path(base + name), size)
                     if real < size:
                         w.sparse_saved += size - real
                         w.sparse_files += 1
                         size = real
-                if attrs & CLOUD_MASK:
-                    w.cloud_files += 1
-                    w.cloud_bytes += size
-                    continue
                 nl = name.lower()
                 ext = splitext(nl)[1]
                 cat = classify_file(nl, ext, dir_cat)
@@ -377,12 +447,9 @@ class Scan:
         depth = node.depth + 1
         low = base.lower()
         made = [Node(0, n, node, depth, classify_dir(low + n.lower(), dir_cat)) for n in subdirs]
-        with self._id_lock:          # un parent est toujours créé avant ses enfants : son numéro est plus petit
-            i = len(self.nodes)
-            for c in made:
-                c.id = i
-                i += 1
-            self.nodes.extend(made)
+        for i, c in enumerate(made, len(self.nodes)):     # un parent est toujours créé avant ses enfants : son numéro est plus petit
+            c.id = i
+        self.nodes.extend(made)
         node.children = made
         if bucket is not None:
             w.buckets[bucket] = w.buckets.get(bucket, 0) + total
@@ -492,7 +559,7 @@ class Scan:
             pct = min(98.0, 100.0 * byts / self.expected)
         out = {"state": "running" if self.state == "finishing" else self.state, "finishing": self.state == "finishing",
                "root": self.root_path, "files": files, "dirs": dirs, "bytes": byts, "elapsed": el, "percent": pct,
-               "denied": denied, "error": self.error, "current": next((t.current for t in ts if t.current), ""),
+               "denied": denied, "error": self.error, "current": next((t.node.path() for t in ts if t.node), ""),
                "live": [], "cats": []}
         if self.state == "running" and ts:
             top, cats = {}, {}
