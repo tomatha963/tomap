@@ -1,0 +1,27 @@
+name: Essai
+on:
+  push:
+    branches: [v2]
+permissions:
+  contents: read
+jobs:
+  essai:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Vitesse
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_ComputerSystem | Select-Object NumberOfLogicalProcessors, TotalPhysicalMemory
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
+          python essai/bench.py new 'C:\' 8 0.005
+          python essai/bench.py old 'C:\' 1 0.005
+          python essai/bench.py new 'C:\' 1 0.005
+          python essai/bench.py new 'C:\' 4 0.005
+          python essai/bench.py new 'C:\' 4 0.0005
+          python essai/bench.py new 'C:\' 8 0.0005
+          python essai/bench.py new 'C:\' 8 0.0001
+          python essai/bench.py old 'C:\' 1 0.005
