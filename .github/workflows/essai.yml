@@ -32,21 +32,27 @@ jobs:
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          function Photo($n) { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $i.Size); $i.Save("$PWD\photos\$n.png") }
           New-Item -ItemType Directory photos | Out-Null
-          Start-Process dist/Tomap.exe; Start-Sleep 14; Photo '1-accueil'
-          $h = @{ 'X-Tomap' = '1' }
-          Invoke-RestMethod http://127.0.0.1:47613/api/scan -Method Post -Headers $h -Body '{"root":"C:\\Program Files"}' | Out-Null
-          Get-Process Tomap | Stop-Process -Force; Start-Sleep 2
-          Start-Process dist/Tomap.exe -ArgumentList '--scan', '"C:\Program Files"'; Start-Sleep 9; Photo '2-analyse'; Start-Sleep 25; Photo '3-resultat'
-          $s = Invoke-RestMethod http://127.0.0.1:47613/api/summary; "resultat : $($s.size) octets, $($s.files) fichiers, moteur $($s.engine), $($s.duration) s"
-          $a = Invoke-RestMethod http://127.0.0.1:47613/api/apps; Start-Sleep 20; $a = Invoke-RestMethod http://127.0.0.1:47613/api/apps
+          function Photo($n) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $i.Size)
+            $i.Save("$PWD\photos\$n.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          }
+          function Api($p) { Invoke-RestMethod "http://127.0.0.1:47613/api/$p" }
+          function Attendre { $t = Get-Date; do { Start-Sleep 1; $p = Api progress } while ($p.state -eq 'running' -and ((Get-Date) - $t).TotalSeconds -lt 600); "etat : $($p.state) apres $([int]((Get-Date) - $t).TotalSeconds) s" }
+          function Fermer { Get-Process Tomap -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2 }
+          Start-Process dist/Tomap.exe; Start-Sleep 14; Photo '1-accueil'; Fermer
+          Start-Process dist/Tomap.exe -ArgumentList '--scan', '"C:\Program Files"'; Start-Sleep 9; Photo '2-analyse'
+          Attendre; Start-Sleep 5; Photo '3-resultat'
+          $s = Api summary; "resultat : $($s.size) octets, $($s.files) fichiers, moteur $($s.engine), $($s.duration) s"
+          Api apps | Out-Null; Start-Sleep 25; $a = Api apps
           "applis : $($a.state) $($a.items.Count)"; $a.items | Select-Object -First 25 name, kind, source, size, exact, path | Format-Table -AutoSize | Out-String -Width 220
-          Get-Process Tomap | Stop-Process -Force; Start-Sleep 2
-          Start-Process dist/Tomap.exe; Start-Sleep 14; Photo '4-reouverture'
+          Fermer
+          Start-Process dist/Tomap.exe; Start-Sleep 12; Photo '4-reouverture'
           Get-Content "$env:LOCALAPPDATA\Tomap\preferences.json"; Get-ChildItem "$env:LOCALAPPDATA\Tomap" -Recurse | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
-      - uses: actions/upload-artifact@v4
+          Fermer
+      - name: Captures
         if: always()
-        with:
-          name: photos
-          path: photos
+        shell: pwsh
+        run: Get-ChildItem photos | ForEach-Object { "PHOTO $($_.Name) $([Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)))" }
