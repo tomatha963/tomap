@@ -6,3 +6,8 @@ dist/
 build.log
 Tomap.exe
 file_version_info.txt
+native/*.so
+native/*.dll
+native/*.obj
+native/*.lib
+native/*.exp

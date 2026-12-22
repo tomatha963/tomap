@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr" data-theme="dark">
+<html lang="fr" data-theme="dark" class="boot">
 <head>
 <meta charset="utf-8">
 <title>Tomap</title>
@@ -47,19 +47,31 @@
   <symbol id="i-win" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1.2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1.2"/><rect x="13" y="13" width="7.5" height="7.5" rx="1.2"/></symbol>
   <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M14 4.5c3.5-1 5.5-1 5.5-1s0 2-1 5.5l-6 6-4.5-4.5z"/><path d="M8 10.5 5 11l-2 2.5 4 .5M13.5 16l-.5 3-2.5 2-.5-4M6.5 17.5c-1 1-1.5 3-1.5 3s2-.5 3-1.5"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 19 6v5.5c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-broom" viewBox="0 0 24 24"><path d="M19.5 4.5 13 11M10.5 9.5l4 4c-1.5 4-4.5 6.5-10 6.5 1-1.5 1.5-2.5 1.5-4 1.5-.2 2-1 2-2-.2-2 .8-3.5 2.5-4.5z"/><path d="M9 20c1.2-1 2-2.3 2.5-4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="3"/><path d="M15.5 8.5v-2a3 3 0 0 0-3-3h-6a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h2"/></symbol>
+  <symbol id="i-apps" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/><circle cx="17" cy="7" r="3.5"/></symbol>
+  <symbol id="i-game" viewBox="0 0 24 24"><path d="M7.5 7h9a5 5 0 0 1 5 5l-.4 3.6a2.6 2.6 0 0 1-4.6 1.3L15 15H9l-1.5 1.9a2.6 2.6 0 0 1-4.6-1.3L2.5 12a5 5 0 0 1 5-5z"/><path d="M8 9.8v3M6.5 11.3h3M15.5 10.3h.01M17.5 12.3h.01"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M8 5v14M16 5v14M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.3 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.3-3.5-8.5s1-6 3.5-8.5z"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></symbol>
 </svg>
 
 <aside class="sidebar">
   <div class="brand">
-    <img src="icon.png" alt="" width="34" height="34">
+    <button class="brand-btn" id="brandBtn" title="Choisir un disque"><img src="icon.png" alt="Accueil" width="34" height="34"></button>
     <div><div class="brand-name">Tomap</div><div class="brand-sub">by Tomatha · <button class="ver" id="verBtn" title="Rechercher une mise à jour">v—</button></div></div>
   </div>
+  <button class="spot-btn" id="spotBtn"><svg><use href="#i-search"/></svg>Rechercher<kbd>Ctrl K</kbd></button>
 
   <div class="side-label">Analyse</div>
   <nav class="nav" id="nav">
     <i class="nav-pill" id="navPill"></i>
-    <button data-tab="overview" class="active"><svg><use href="#i-overview"/></svg>Vue d'ensemble</button>
+    <button data-tab="overview"><svg><use href="#i-overview"/></svg>Vue d'ensemble</button>
+    <button data-tab="clean"><svg><use href="#i-broom"/></svg>Nettoyage<span class="nav-badge" id="cleanBadge" hidden></span></button>
     <button data-tab="map"><svg><use href="#i-map"/></svg>Carte</button>
+    <button data-tab="apps"><svg><use href="#i-game"/></svg>Applis &amp; jeux</button>
     <button data-tab="files"><svg><use href="#i-files"/></svg>Gros fichiers</button>
     <button data-tab="types"><svg><use href="#i-types"/></svg>Catégories</button>
     <button data-tab="dupes"><svg><use href="#i-dupes"/></svg>Doublons</button>
@@ -105,7 +117,7 @@
   <div class="scroller" id="scroller">
 
     <!-- Accueil -->
-    <section class="view welcome active" id="view-welcome">
+    <section class="view welcome" id="view-welcome">
       <div class="hero-icon"><img src="icon.png" alt="" width="112" height="112"></div>
       <h2 class="welcome-title">Vois enfin ce qui remplit ton PC.</h2>
       <p class="welcome-text">Tomap parcourt tes disques sans rien toucher et te montre, en un coup d'œil, où part chaque giga.</p>
@@ -114,25 +126,33 @@
         <div class="field"><svg><use href="#i-folder"/></svg><input id="pathInput" placeholder="Ou colle un dossier : C:\Users\toi\Desktop" spellcheck="false"></div>
         <button class="btn primary" type="submit">Analyser</button>
       </form>
-      <p class="hint">Pour voir aussi les dossiers protégés par Windows, lance Tomap avec un clic droit → « Exécuter en tant qu'administrateur ».</p>
+      <p class="hint">Tout se passe sur ton PC : Tomap ne modifie et n'envoie aucun de tes fichiers.</p>
     </section>
 
     <!-- Analyse en cours -->
     <section class="view scanning" id="view-scanning">
-      <div class="scan-card glass">
-        <div class="ring-wrap">
-          <svg class="ring" viewBox="0 0 120 120"><defs><linearGradient id="scanGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb547"/><stop offset=".5" stop-color="#ff6a3d"/><stop offset="1" stop-color="#ff2d55"/></linearGradient></defs><circle class="ring-bg" cx="60" cy="60" r="52"/><circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52"/></svg>
-          <div class="ring-label"><div id="scanPct">0 %</div><span>analysé</span></div>
+      <div class="scan-grid">
+        <div class="scan-card glass">
+          <div class="ring-wrap" id="ringWrap">
+            <svg class="ring" viewBox="0 0 120 120"><defs><linearGradient id="scanGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb547"/><stop offset=".5" stop-color="#ff6a3d"/><stop offset="1" stop-color="#ff2d55"/></linearGradient></defs><circle class="ring-bg" cx="60" cy="60" r="52"/><circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52"/></svg>
+            <div class="ring-label"><div id="scanPct">0 %</div><span>analysé</span></div>
+          </div>
+          <h2 id="scanTitle">Analyse</h2>
+          <div class="scan-stats">
+            <div><b id="scanFiles">0</b><span>fichiers</span></div>
+            <div><b id="scanDirs">0</b><span>dossiers</span></div>
+            <div><b id="scanBytes">0</b><span>comptés</span></div>
+            <div><b id="scanTime">0 s</b><span>écoulées</span></div>
+          </div>
+          <div class="scan-path" id="scanPath"></div>
+          <button class="btn" id="cancelBtn">Arrêter</button>
         </div>
-        <h2 id="scanTitle">Analyse de C:\</h2>
-        <div class="scan-stats">
-          <div><b id="scanFiles">0</b><span>fichiers</span></div>
-          <div><b id="scanDirs">0</b><span>dossiers</span></div>
-          <div><b id="scanBytes">0</b><span>lus</span></div>
-          <div><b id="scanTime">0 s</b><span>écoulées</span></div>
+        <div class="glass panel live">
+          <div class="panel-head"><h3>Déjà trouvé</h3><span>les plus gros dossiers, en direct</span></div>
+          <div class="live-seg" id="liveSeg"></div>
+          <div class="live-list" id="liveList"></div>
+          <div class="more" id="liveEmpty">Ça arrive…</div>
         </div>
-        <div class="scan-path" id="scanPath"></div>
-        <button class="btn" id="cancelBtn">Arrêter</button>
       </div>
     </section>
 
@@ -141,18 +161,16 @@
       <div class="glass hero">
         <div class="gauge" id="gauge"></div>
         <div class="hero-main">
-          <div class="hero-kicker" id="heroKicker">Disque local</div>
+          <div class="hero-kicker" id="heroKicker"></div>
           <div class="hero-big"><span id="heroFree">—</span> <small id="heroFreeOf"></small></div>
           <div class="seg" id="seg"></div>
           <div class="seg-legend" id="segLegend"></div>
         </div>
       </div>
-
-      <div class="tiles" id="tiles"></div>
-
-      <div class="section-head"><h3>Recommandations</h3><span>des pistes pour récupérer de la place, rien n'est supprimé ici</span></div>
-      <div class="reco-grid" id="recos"></div>
-
+      <div class="two">
+        <div class="glass panel brief" id="planCard"></div>
+        <div class="glass panel brief" id="sinceCard"></div>
+      </div>
       <div class="two">
         <div class="glass panel">
           <div class="panel-head"><h3>Points chauds</h3><span>les dossiers précis qui pèsent le plus</span></div>
@@ -166,12 +184,20 @@
       <div class="notes" id="notes"></div>
     </section>
 
+    <!-- Nettoyage -->
+    <section class="view" id="view-clean">
+      <div class="glass clean-hero" id="cleanHero"></div>
+      <div id="cleanList" class="clean-list"></div>
+    </section>
+
     <!-- Carte -->
     <section class="view" id="view-map">
       <div class="map-bar">
         <button class="round-btn" id="upBtn" title="Dossier parent"><svg><use href="#i-back"/></svg></button>
         <div class="crumbs" id="crumbs"></div>
+        <div class="map-legend" id="mapLegend" hidden></div>
         <div class="map-meta" id="mapMeta"></div>
+        <div class="seg-ctl" id="mapColor" role="group" aria-label="Couleur des blocs"></div>
       </div>
       <div class="map-layout">
         <div class="glass map-card"><div class="tm" id="treemap"></div></div>
@@ -182,25 +208,42 @@
       </div>
     </section>
 
+    <!-- Applis & jeux -->
+    <section class="view" id="view-apps">
+      <div class="tiles" id="appTiles"></div>
+      <div class="filter-bar">
+        <div class="field search small"><svg><use href="#i-search"/></svg><input id="appFilter" placeholder="Chercher une appli ou un jeu" aria-label="Chercher une appli ou un jeu" spellcheck="false"></div>
+        <div class="seg-ctl" id="appKind"></div>
+        <button class="chip" id="appIdle">Pas ouverts depuis 6 mois</button>
+        <button class="pill right" id="appWin"><svg><use href="#i-win"/></svg>Désinstaller dans Windows</button>
+      </div>
+      <div class="glass panel flush">
+        <div class="table-head arow" id="appHead"><button data-s="name">Nom</button><span></span><button data-s="last" class="r">Dernière utilisation</button><button data-s="size" class="r">Taille</button></div>
+        <div class="table-body" id="appRows"></div>
+      </div>
+      <div class="foot-note" id="appCount"></div>
+    </section>
+
     <!-- Gros fichiers -->
     <section class="view" id="view-files">
       <div class="filter-bar">
-        <div class="field search"><svg><use href="#i-search"/></svg><input id="fileFilter" placeholder="Rechercher un fichier, un dossier, une extension" spellcheck="false"></div>
+        <div class="field search"><svg><use href="#i-search"/></svg><input id="fileFilter" placeholder="Filtrer : un nom, un dossier, une extension" aria-label="Filtrer les fichiers" spellcheck="false"></div>
+        <div class="seg-ctl" id="fileAge"></div>
         <div class="chips" id="fileChips"></div>
       </div>
       <div class="glass panel flush">
-        <div class="table-head"><span>Nom</span><span>Catégorie</span><span class="r">Modifié</span><span class="r">Taille</span></div>
+        <div class="table-head" id="fileHead"><button data-s="name">Nom</button><button data-s="cat">Catégorie</button><button data-s="last" class="r" title="Date de modification, ou d'arrivée sur le disque si elle est plus récente">Changé</button><button data-s="size" class="r">Taille</button></div>
         <div class="table-body" id="fileRows"></div>
+        <div class="empty-note pad" id="fileNone" hidden>Aucun fichier ne correspond.</div>
       </div>
       <div class="foot-note" id="fileCount"></div>
     </section>
 
     <!-- Catégories -->
     <section class="view" id="view-types">
-      <div class="glass panel ring-panel"><div class="panel-head"><h3>Répartition</h3><span>survole l'anneau ou la légende</span></div>
+      <div class="glass panel ring-panel"><div class="panel-head"><h3>Répartition</h3><span>survole l'anneau, clique sur une ligne pour voir les fichiers</span></div>
           <div class="ring-layout"><div id="donut"></div><div class="ring-legend" id="donutLegend"></div></div></div>
-      <div class="cat-grid" id="catGrid"></div>
-      <div class="glass panel"><div class="panel-head"><h3>Extensions</h3><span>les plus lourdes</span></div><div class="list" id="extList"></div></div>
+      <div class="glass panel"><div class="panel-head"><h3>Extensions</h3><span>les plus lourdes</span></div><div class="list cols" id="extList"></div></div>
     </section>
 
     <!-- Doublons -->
@@ -209,7 +252,7 @@
         <div class="dupe-ico"><svg><use href="#i-dupes"/></svg></div>
         <div class="dupe-text">
           <h3>Fichiers en double</h3>
-          <p>Tomap compare les fichiers de plus de 2 Mo : même taille, puis échantillons, puis contenu complet jusqu'à 512 Mo. Les jeux, programmes et fichiers Windows sont ignorés par défaut, leurs doublons sont souvent voulus.</p>
+          <p>Tomap compare les fichiers de plus de 2 Mo : même taille, puis échantillons, puis contenu complet jusqu'à 512 Mo. Les jeux, les programmes et Windows sont mis de côté, leurs doublons sont souvent voulus.</p>
           <label class="switch"><input type="checkbox" id="dupeAll"><i></i>Inclure jeux, programmes et système</label>
         </div>
         <div class="dupe-actions">
@@ -224,19 +267,25 @@
 
     <!-- Évolution -->
     <section class="view" id="view-history">
-      <div class="glass compare">
-        <div class="cmp-col"><label>Avant</label><select id="histOld"></select></div>
+      <div class="seg-ctl solo" id="histRoots" hidden></div>
+      <div class="empty-note pad" id="histEmpty" hidden></div>
+      <div class="glass panel" id="histChartCard" hidden>
+        <div class="panel-head"><h3 id="histTitle"></h3><span id="histCount"></span></div>
+        <div class="chart" id="histChart"></div>
+        <div class="trend" id="histTrend"></div>
+      </div>
+      <div class="glass compare" id="histCompare" hidden>
+        <div class="cmp-col"><label for="histOld">Comparer</label><select id="histOld"></select></div>
         <svg class="cmp-arrow"><use href="#i-chev"/></svg>
-        <div class="cmp-col"><label>Après</label><select id="histNew"></select></div>
-        <button class="btn primary" id="histBtn">Comparer</button>
+        <div class="cmp-col"><label for="histNew">avec</label><select id="histNew"></select></div>
       </div>
-      <div class="empty-note" id="histEmpty"></div>
-      <div class="tiles" id="histTiles"></div>
-      <div class="two">
-        <div class="glass panel"><div class="panel-head"><h3>Ce qui a grossi</h3></div><div class="list" id="histGrew"></div></div>
-        <div class="glass panel"><div class="panel-head"><h3>Ce qui a diminué</h3></div><div class="list" id="histShrank"></div></div>
+      <div id="histDiff" class="hist-diff" hidden>
+        <div class="two">
+          <div class="glass panel"><div class="panel-head"><h3>Ce qui a grossi</h3></div><div class="list" id="histGrew"></div></div>
+          <div class="glass panel"><div class="panel-head"><h3>Ce qui a diminué</h3></div><div class="list" id="histShrank"></div></div>
+        </div>
+        <div class="glass panel"><div class="panel-head"><h3>Par catégorie</h3></div><div class="list" id="histCats"></div></div>
       </div>
-      <div class="glass panel"><div class="panel-head"><h3>Par catégorie</h3></div><div class="list" id="histCats"></div></div>
     </section>
 
     <!-- Check-up -->
@@ -266,6 +315,7 @@
           <h2 id="ckHeadline"></h2>
           <p id="ckSummary"></p>
           <div class="ck-counts" id="ckCounts"></div>
+          <div class="ck-prev" id="ckPrev" hidden></div>
         </div>
         <div class="ck-vact">
           <button class="btn" id="ckRerun"><svg><use href="#i-refresh"/></svg>Refaire</button>
@@ -315,8 +365,19 @@
     <div class="modal-actions"><button type="button" class="btn" id="modalCancel">Annuler</button><button class="btn primary" type="submit">Analyser</button></div>
   </form>
 </div>
-<div id="toast" class="toast" hidden></div>
-<div id="tip" class="tip glass"></div>
-<script src="app.js"></script>
+<div class="spot" id="spot" hidden role="dialog" aria-label="Rechercher">
+  <div class="spot-card">
+    <div class="spot-in"><svg><use href="#i-search"/></svg><input id="spotInput" placeholder="Un dossier, un fichier, un onglet…" aria-label="Rechercher" spellcheck="false" autocomplete="off"></div>
+    <div class="spot-list" id="spotList"></div>
+    <div class="spot-foot"><span><kbd>↑</kbd><kbd>↓</kbd> choisir</span><span><kbd>Entrée</kbd> ouvrir</span><span><kbd>Ctrl</kbd> <kbd>Entrée</kbd> dans l'Explorateur</span><span><kbd>Échap</kbd> fermer</span></div>
+  </div>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+<div id="tip" class="tip"></div>
+<script src="js/base.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/checkup.js"></script>
+<script src="js/app.js"></script>
+<script src="js/start.js"></script>
 </body>
 </html>

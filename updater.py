@@ -1,6 +1,8 @@
 """Mises à jour de Tomap depuis les versions publiées sur GitHub."""
+import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,6 +33,24 @@ def _vt(v):
         num = "".join(ch for ch in p if ch.isdigit())
         parts.append(int(num) if num else 0)
     return tuple(parts + [0] * (3 - len(parts)))
+
+
+def _sha(asset):
+    """Empreinte du fichier publiée par GitHub (« sha256:… »)."""
+    d = (asset or {}).get("digest") or ""
+    return d[7:].lower() if d.startswith("sha256:") else None
+
+
+def clean_leftovers():
+    """Efface les dossiers temporaires que Tomap a lui-même créés pour ses mises à jour."""
+    tmp = tempfile.gettempdir()
+    try:
+        for n in os.listdir(tmp):
+            p = os.path.join(tmp, n)
+            if n.startswith("tomap-maj-") and os.path.isdir(p) and time.time() - os.path.getmtime(p) > 3600:
+                shutil.rmtree(p, ignore_errors=True)
+    except OSError:
+        pass
 
 
 def is_frozen():
@@ -91,6 +111,7 @@ class Updater:
                 "available": bool(asset) and _vt(tag) > _vt(cur),
                 "url": asset["browser_download_url"] if asset else None,
                 "size": asset.get("size") if asset else None,
+                "sha256": _sha(asset),
                 "page": data.get("html_url"), "can_install": is_frozen(), "ok": True,
             }
         except Exception as exc:  # pas d'Internet, dépôt vide, limite de l'API…
@@ -113,13 +134,14 @@ class Updater:
         if self.state == "downloading":
             return
         self.state, self.done, self.total, self.error = "downloading", 0, info.get("size") or 0, None
-        threading.Thread(target=self._run, args=(info["url"], on_quit), daemon=True).start()
+        threading.Thread(target=self._run, args=(info, on_quit), daemon=True).start()
 
-    def _run(self, url, on_quit):
+    def _run(self, info, on_quit):
         try:
             tmp = tempfile.mkdtemp(prefix="tomap-maj-")
             new_exe = os.path.join(tmp, "Tomap.exe")
-            req = urllib.request.Request(url, headers={"User-Agent": "Tomap-updater"})
+            req = urllib.request.Request(info["url"], headers={"User-Agent": "Tomap-updater"})
+            sha = hashlib.sha256()
             with urllib.request.urlopen(req, timeout=30) as r, open(new_exe, "wb") as f:
                 self.total = int(r.headers.get("Content-Length") or self.total or 0)
                 while True:
@@ -127,9 +149,12 @@ class Updater:
                     if not chunk:
                         break
                     f.write(chunk)
+                    sha.update(chunk)
                     self.done += len(chunk)
             if self.total and self.done != self.total:
                 raise RuntimeError("téléchargement incomplet")
+            if info.get("sha256") and sha.hexdigest() != info["sha256"]:
+                raise RuntimeError("le fichier reçu ne correspond pas à celui publié")
             target = sys.executable
             pids = [os.getpid(), os.getppid()]   # l'exe « onefile » tourne en deux processus
             bat = os.path.join(tmp, "maj.bat")
