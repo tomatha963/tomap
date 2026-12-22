@@ -15,10 +15,38 @@ jobs:
       - name: Lecteur C
         shell: pwsh
         run: native/build.ps1
-      - name: Tests
+      - name: Exe
+        shell: pwsh
+        run: |
+          pip install -q psutil pywebview pyinstaller
+          python tools/version_info.py
+          pyinstaller --noconfirm --clean --onefile --windowed --noupx --name Tomap --icon icon.ico --version-file file_version_info.txt --add-data "web;web" --add-data "version.txt;." --add-binary "native/tomapscan.dll;." app.py 2>&1 | Select-Object -Last 3
+          Get-Item dist/Tomap.exe | Select-Object Length
+      - name: Essayer
         shell: pwsh
         env:
           PYTHONUTF8: '1'
+        run: python tests/essai_exe.py dist/Tomap.exe
+      - name: Fenetre
+        if: always()
+        shell: pwsh
         run: |
-          pip install -q psutil
-          python -m unittest discover tests -v
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Photo($n) { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $i.Size); $i.Save("$PWD\photos\$n.png") }
+          New-Item -ItemType Directory photos | Out-Null
+          Start-Process dist/Tomap.exe; Start-Sleep 14; Photo '1-accueil'
+          $h = @{ 'X-Tomap' = '1' }
+          Invoke-RestMethod http://127.0.0.1:47613/api/scan -Method Post -Headers $h -Body '{"root":"C:\\Program Files"}' | Out-Null
+          Get-Process Tomap | Stop-Process -Force; Start-Sleep 2
+          Start-Process dist/Tomap.exe -ArgumentList '--scan', '"C:\Program Files"'; Start-Sleep 9; Photo '2-analyse'; Start-Sleep 25; Photo '3-resultat'
+          $s = Invoke-RestMethod http://127.0.0.1:47613/api/summary; "resultat : $($s.size) octets, $($s.files) fichiers, moteur $($s.engine), $($s.duration) s"
+          $a = Invoke-RestMethod http://127.0.0.1:47613/api/apps; Start-Sleep 20; $a = Invoke-RestMethod http://127.0.0.1:47613/api/apps
+          "applis : $($a.state) $($a.items.Count)"; $a.items | Select-Object -First 25 name, kind, source, size, exact, path | Format-Table -AutoSize | Out-String -Width 220
+          Get-Process Tomap | Stop-Process -Force; Start-Sleep 2
+          Start-Process dist/Tomap.exe; Start-Sleep 14; Photo '4-reouverture'
+          Get-Content "$env:LOCALAPPDATA\Tomap\preferences.json"; Get-ChildItem "$env:LOCALAPPDATA\Tomap" -Recurse | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: photos
+          path: photos

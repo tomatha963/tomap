@@ -600,8 +600,13 @@ class Scan:
             nl = name.lower()
             return classify_file(nl, os.path.splitext(nl)[1], d.cat)
 
-        def kids(c):
-            """Contenu d'un bloc de la carte : ses plus gros sous-dossiers et fichiers."""
+        def inside(c):
+            """Contenu dessiné dans un bloc de la carte : ses plus gros sous-dossiers et fichiers.
+            Les dossiers qui n'en contiennent qu'un seul sont traversés (ex. Steam › steamapps › common)."""
+            via = []
+            while len(c.children) == 1 and not c.files and c.children[0].size >= c.size * .97 and len(via) < 8:
+                c = c.children[0]
+                via.append(c.name)
             out = [{"id": g.id, "name": g.name, "size": g.size, "cat": self._dominant(g), "last": g.last} for g in c.children[:24]]
             out += [{"name": f[1], "size": f[0], "cat": file_cat(f[1], c), "last": f[2]} for f in c.files[:12]]
             out = [k for k in out if k["size"] >= c.size * .004]
@@ -609,7 +614,7 @@ class Scan:
             rest = c.size - sum(k["size"] for k in out)
             if rest > c.size * .004:
                 out.append({"size": rest})
-            return out
+            return {"children": out, "via": via}
 
         ch = n.children[:80]
         more = n.children[80:]
@@ -618,7 +623,7 @@ class Scan:
             "denied": n.denied, "ancestors": anc, "cat": self._dominant(n), "mix": self._mix(n), "last": n.last,
             "children": [{"id": c.id, "name": c.name, "size": c.size, "nfiles": c.nfiles, "ndirs": c.ndirs,
                           "denied": c.denied, "cat": self._dominant(c), "mix": self._mix(c), "last": c.last,
-                          "children": kids(c) if c.size >= n.size * .01 else []} for c in ch],
+                          **(inside(c) if c.size >= n.size * .01 else {})} for c in ch],
             "more_dirs": {"count": len(more) + n.more_count, "size": sum(c.size for c in more) + n.more_size},
             "files": [{"name": f[1], "size": f[0], "last": f[2], "cat": file_cat(f[1], n)} for f in n.files],
             "other_files": {"count": n.other_count, "size": n.other_size},

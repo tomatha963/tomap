@@ -103,8 +103,10 @@ def since_last(root):
     scans = list_scans(root)
     if len(scans) < 2:
         return None
-    d = diff(scans[1]["id"], scans[0]["id"], limit=5)
+    d = diff(scans[1]["id"], scans[0]["id"], limit=8)
     used = lambda m: (m.get("disk") or {}).get("used") or m["size"]
+    for k in ("grew", "shrank"):
+        d[k] = [x for x in d[k] if x["path"].rstrip("\\/").lower() != root.rstrip("\\/").lower()]
     return {"time": d["old"]["time"], "delta": used(scans[0]) - used(scans[1]), "grew": d["grew"], "shrank": d["shrank"]}
 
 
